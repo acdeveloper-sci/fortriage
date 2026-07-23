@@ -1,0 +1,119 @@
+# ── Virtual Environments ──────────────────────────────────────
+.env
+.envrc
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# ── Python ───────────────────────────────────────────────────
+__pycache__/
+*.py[codz]
+*$py.class
+*.pyc
+*.pyo
+*.egg-info/
+build/
+dist/
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py.cover
+*.lcov
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Translations
+*.mo
+*.pot
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+.pybuilder/
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Visual Studio Code
+.vscode/
+# Temporary file for partial code execution
+tempCodeRunnerFile.py
+
+# ── Streamlit ────────────────────────────────────────────────
+.streamlit/secrets.toml
+
+# ── Salidas de corridas del pipeline (generadas en runtime) ──
+runs/
+*_output/
+outputs/
+
+# ── Variables de entorno / secretos ────────────────────────────
+.env
+
+# ── ruff ───────────────────────────────────────────────────────
+.ruff_cache
+
+# ── SO ───────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── internal stuffs ───────────────────────────────────────────────────────
+.docs/
+
+# ─────────────────────────────────────────────────────────────
+# IMPORTANT: Do NOT exclude .kiro/ (specs, steering, hooks).
+# The jury reviews this directory as evidence of the process.
+# Vibe Coding -> Spec-Driven Development. It must be committed
+# and public in the repo.
+# ─────────────────────────────────────────────────────────────
+
