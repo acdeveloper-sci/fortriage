@@ -20,12 +20,12 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - Add `REPORT_MIGRATION_STRATEGY`, `COMMON_COUPLING`, `REPORT_CLONES` filenames; `MAX_FILE_SIZE_MB`; `TIER_ORDER`; `TIER_COLORS`; `REACHABILITY_COLORS` — each UPPER_SNAKE_CASE, typed, with a PEP 257 docstring, grouped under `# ──` banners per existing convention
     - _Requirements: 3.3, 3.6, 5.2, 5.3, 8.6, 11.4_
 
-- [ ] 2. Extend pipeline data layer
-  - [ ] 2.1 Extend `PipelineResult` and `run_pipeline` in `fortriage/pipeline.py`
+- [x] 2. Extend pipeline data layer
+  - [x] 2.1 Extend `PipelineResult` and `run_pipeline` in `fortriage/pipeline.py`
     - Add `migration_strategy`, `common_coupling`, and `clones` DataFrame fields to `PipelineResult`
     - Load all three via `_read_csv` before temp dirs are cleaned up; preserve the existing all-or-nothing behavior (any missing required file raises `FileNotFoundError` before `PipelineResult` is constructed)
     - _Requirements: 4.8, 11.3, 11.4_
-  - [ ]* 2.2 Write unit tests for pipeline extension
+  - [x] 2.2 Write unit tests for pipeline extension
     - Test that a missing `report_migration_strategy.csv`, `common_coupling.csv`, or `report_clones.csv` each raises `FileNotFoundError` naming that file, and that a complete successful run populates all six `PipelineResult` fields
     - _Requirements: 4.8, 11.3, 11.4_
 
@@ -34,24 +34,24 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - Define the documented default for every session key (`pipeline_result`, `analysis_in_progress`, `current_view`, `selected_unit`, `overview_filters`, `excluded_filenames`, `report_explorer_tab`, `last_run_completed_at`, `run_id`, `modal_unit`)
     - `init_session_state` sets a key only if not already present; `reset_session_state` sets every key back to its default in one call
     - _Requirements: 2.3, 12.1, 12.2, 12.3_
-  - [ ]* 3.2 Write property test for session state reset
+  - [x] 3.2 Write property test for session state reset
     - **Property 5: New Analysis reset is complete**
     - **Validates: Requirements 2.3, 2.4, 12.2**
     - Generate arbitrary prior `session_state` dicts (arbitrary `pipeline_result` presence, arbitrary filter/exclusion/tab values) and assert every key equals its documented default after `reset_session_state()` runs
-  - [ ]* 3.3 Write unit tests for `init_session_state` idempotency
+  - [x] 3.3 Write unit tests for `init_session_state` idempotency
     - Test that calling `init_session_state` when keys already hold non-default values leaves those values untouched, and that calling it on an empty `session_state` sets every documented default
     - _Requirements: 12.1, 12.3_
 
-- [ ] 4. Implement upload merging (`uploads.py`)
-  - [ ] 4.1 Implement `StagedFile` and `extract_zip_entries` in `fortriage/uploads.py`
+- [x] 4. Implement upload merging (`uploads.py`)
+  - [x] 4.1 Implement `StagedFile` and `extract_zip_entries` in `fortriage/uploads.py`
     - `StagedFile` is a frozen dataclass with `name: str`, `data: bytes`, and a `getbuffer()` method
     - `extract_zip_entries` keeps only entries whose extension is in `ALLOWED_EXTENSIONS`, flattens every entry's path to its basename (zip-slip mitigation), and drops entries exceeding `MAX_FILE_SIZE_MB`
     - _Requirements: 3.2, 3.5, 3.6, 3.7_
-  - [ ] 4.2 Implement `merge_upload_sources` in `fortriage/uploads.py`
+  - [x] 4.2 Implement `merge_upload_sources` in `fortriage/uploads.py`
     - Merge direct files, zip entries, and folder files into a deduplicated `list[StagedFile]`, keeping the earliest-checked mechanism's entry (direct, then zip, then folder) for any repeated filename
     - Remove every filename present in `excluded_filenames` from the result regardless of source mechanism
     - _Requirements: 3.1, 3.3, 3.4, 3.8_
-  - [ ]* 4.3 Write unit tests for `uploads.py`
+  - [x] 4.3 Write unit tests for `uploads.py`
     - Test dedup precedence (direct beats zip beats folder) for a filename staged by all three mechanisms, exclusion removing a filename regardless of source, zip-slip entries (`../`, absolute paths) written only by basename, oversized entries excluded, and non-allowlisted extensions excluded without raising
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
 

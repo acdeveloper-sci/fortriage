@@ -19,10 +19,13 @@ from pathlib import Path
 import pandas as pd
 
 from fortriage.config import (
+    COMMON_COUPLING,
     FORTI4D_COMMAND,
     FORTI4D_FLAGS,
     PROJECT_SUMMARY,
+    REPORT_CLONES,
     REPORT_CONSOLIDATED,
+    REPORT_MIGRATION_STRATEGY,
     REPORT_PRIORITIZATION,
 )
 
@@ -44,6 +47,15 @@ class PipelineResult:
 
     consolidated: pd.DataFrame
     """Full consolidated report with ~34 diagnostic columns."""
+
+    migration_strategy: pd.DataFrame
+    """Per-unit migration strategy report, sorted by Priority_Num."""
+
+    common_coupling: pd.DataFrame
+    """Common-block coupling report."""
+
+    clones: pd.DataFrame
+    """Duplicate/near-duplicate unit detection report."""
 
     project_summary: str
     """Executive summary in Markdown format."""
@@ -105,11 +117,17 @@ def run_pipeline(source_dir: Path) -> PipelineResult:
         # Read outputs into memory BEFORE the temp dirs are deleted.
         prioritization = _read_csv(out_path / REPORT_PRIORITIZATION)
         consolidated = _read_csv(out_path / REPORT_CONSOLIDATED)
+        migration_strategy = _read_csv(out_path / REPORT_MIGRATION_STRATEGY)
+        common_coupling = _read_csv(out_path / COMMON_COUPLING)
+        clones = _read_csv(out_path / REPORT_CLONES)
         summary = _read_text(out_path / PROJECT_SUMMARY)
 
     return PipelineResult(
         prioritization=prioritization,
         consolidated=consolidated,
+        migration_strategy=migration_strategy,
+        common_coupling=common_coupling,
+        clones=clones,
         project_summary=summary,
     )
 
