@@ -55,29 +55,29 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - Test dedup precedence (direct beats zip beats folder) for a filename staged by all three mechanisms, exclusion removing a filename regardless of source, zip-slip entries (`../`, absolute paths) written only by basename, oversized entries excluded, and non-allowlisted extensions excluded without raising
     - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8_
 
-- [ ] 5. Checkpoint - Ensure all tests pass
+- [x] 5. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 6. Implement shared render components
+- [x] 6. Implement shared render components
   - [x] 6.1 Implement `components/metric_bar.py`
     - `render_metric_bar(label, value, max_value, unit="")` renders a labeled proportional bar; when `max_value == 0`, render a 0%-filled bar without dividing by zero
     - _Requirements: 9.1, 9.2_
-  - [ ]* 6.2 Write unit tests for `metric_bar`
+  - [x] 6.2 Write unit tests for `metric_bar`
     - Test the zero-max-value edge case renders a 0%-filled bar without raising, and that fill proportion equals `value / max_value` for representative non-zero cases
     - _Requirements: 9.1, 9.2_
-  - [ ] 6.3 Implement `components/badges.py`
+  - [x] 6.3 Implement `components/badges.py`
     - `render_tier_badge(tier)` using `TIER_COLORS`, `render_reachability_badge(status)` using `REACHABILITY_COLORS`, `render_chip_list(items)` rendering "—" for an empty list
     - _Requirements: 7.2, 8.6_
-  - [ ] 6.4 Implement `components/charts.py`
+  - [x] 6.4 Implement `components/charts.py`
     - `tier_distribution_chart(prioritization)`: donut chart (`mark_arc`) over `TIER_ORDER`/`TIER_COLORS`
     - `cc_fanin_scatter_chart(prioritization)`: scatter (`mark_circle`) of `CC` vs `Fan_In`, colored by `Priority`, sized by `Pct_Legacy`, with `.interactive()`
     - Both return fully independent `alt.Chart` objects — never composed via `hconcat`/`vconcat`/`layer`/shared `on_select`
     - _Requirements: 5.3, 5.5_
-  - [ ] 6.5 Implement `components/folder_picker.py`
+  - [x] 6.5 Implement `components/folder_picker.py`
     - Wrap a native `<input type="file" webkitdirectory multiple>` via `st.components.v1.html`, decoding returned records into `StagedFile`
     - Re-validate every returned file against `ALLOWED_EXTENSIONS` and `MAX_FILE_SIZE_MB` in Python (client-side filtering is not trusted)
     - _Requirements: 3.3_
-  - [ ] 6.6 Implement `components/unit_modal.py`
+  - [x] 6.6 Implement `components/unit_modal.py`
     - `open_unit_modal(file, unit)` as an `@st.dialog`: look up the single matching `report_prioritization.csv` row by `(File, Unit)`, render header/grid/footer, and on "Open full drill-down ->" set `state.selected_unit` and `state.current_view` via `state.py` without altering any other session key
     - _Requirements: 7.1, 7.2, 7.3, 12.4_
 
