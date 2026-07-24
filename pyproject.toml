@@ -8,10 +8,12 @@ dependencies = [
     "pandas",
     "streamlit",
     "forti4d @ git+https://github.com/acdeveloper-sci/forti4d.git@v0.7.1",
+    "altair>=6.2.2",
 ]
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.161.1",
     "pytest>=7",
     "ruff",
 ]
