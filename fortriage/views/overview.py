@@ -1,8 +1,8 @@
 """Overview view: empty-state upload flow and results-state summary.
 
 This module owns the Overview tab of the dashboard. In the empty state
-(``state.pipeline_result is None``) it renders the three upload mechanisms
-(direct multi-file, zip, folder picker), merges them via
+(``state.pipeline_result is None``) it renders the two upload mechanisms
+(direct multi-file, zip), merges them via
 :func:`fortriage.uploads.merge_upload_sources`, and drives the "Run
 analysis" flow against :func:`fortriage.pipeline.run_pipeline`. In the
 results state, it renders the summary header, tier cards, charts, and the
@@ -19,10 +19,9 @@ import pandas as pd
 import streamlit as st
 
 from fortriage import uploads
-from fortriage.components import folder_picker
 from fortriage.components.charts import cc_fanin_scatter_chart, tier_distribution_chart
 from fortriage.components.unit_modal import open_unit_modal
-from fortriage.config import ALLOWED_EXTENSIONS, TIER_ORDER
+from fortriage.config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE_MB, TIER_ORDER
 from fortriage.pipeline import PipelineError, PipelineResult, run_pipeline
 
 TABLE_COLUMNS: list[str] = [
@@ -64,19 +63,71 @@ def _render_empty() -> None:
         accept_multiple_files=True,
     )
     zip_file = st.file_uploader("Or upload a .zip archive", type=["zip"])
-    folder_files = folder_picker.render()
 
     staged_files = uploads.merge_upload_sources(
         direct_files,
         zip_file,
-        folder_files,
         st.session_state.excluded_filenames,
     )
 
+    _render_oversized_entries_warning(zip_file)
+    _render_duplicate_basename_warning(staged_files)
     _render_staged_file_chips(staged_files)
 
     if st.button("Run analysis", disabled=st.session_state.analysis_in_progress):
         _run_analysis(staged_files)
+
+
+def _render_oversized_entries_warning(zip_file) -> None:
+    """Show a single aggregate warning listing zip entries skipped for size.
+
+    Requirement 3.6: entries exceeding ``MAX_FILE_SIZE_MB`` are excluded
+    from staging (already enforced by :func:`uploads.extract_zip_entries`);
+    this renders the user-facing notice naming which entries were skipped
+    and why, which the exclusion logic alone does not surface.
+
+    :param zip_file: The currently uploaded zip file object, or ``None``.
+    """
+    oversized = uploads.find_oversized_zip_entries(zip_file)
+    if not oversized:
+        return
+
+    st.warning(
+        f"Skipped {len(oversized)} file(s) exceeding the size limit "
+        f"({MAX_FILE_SIZE_MB} MB): " + ", ".join(oversized)
+    )
+
+
+def _render_duplicate_basename_warning(staged_files: list) -> None:
+    """Warn when two or more staged files share a basename across folders.
+
+    Since a zip's subfolder structure is now preserved (rather than
+    flattened), two distinct files such as ``modulo_a/calc.f90`` and
+    ``modulo_b/calc.f90`` can legitimately both be staged. Forti4D analyzes
+    each as a distinct file internally, but the ``File`` column in its
+    reports only shows the basename — so results for same-named files
+    across folders may be hard to tell apart there. This warning surfaces
+    that ambiguity without dropping any file.
+
+    :param staged_files: The merged, deduplicated list of staged files.
+    """
+    basenames_seen: dict[str, list[str]] = {}
+    for staged_file in staged_files:
+        basename = Path(staged_file.name).name
+        basenames_seen.setdefault(basename, []).append(staged_file.name)
+
+    duplicated_basenames = [
+        basename for basename, paths in basenames_seen.items() if len(paths) > 1
+    ]
+    if not duplicated_basenames:
+        return
+
+    st.warning(
+        "Duplicate filenames detected across different folders: "
+        + ", ".join(duplicated_basenames)
+        + ". Forti4D analyzes each file separately, but the 'File' column "
+        "in reports may not distinguish them from each other."
+    )
 
 
 def _render_staged_file_chips(staged_files: list) -> None:
@@ -113,6 +164,7 @@ def _run_analysis(staged_files: list) -> None:
 
             for staged_file in staged_files:
                 dest = upload_path / staged_file.name
+                dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(staged_file.getbuffer())
 
             with st.spinner("Running analysis..."):

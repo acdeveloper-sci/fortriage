@@ -182,13 +182,12 @@ def test_render_empty_disables_run_button_while_analysis_in_progress() -> None:
     with (
         patch("fortriage.views.overview.st") as mock_st,
         patch("fortriage.views.overview.uploads") as mock_uploads,
-        patch("fortriage.views.overview.folder_picker") as mock_folder_picker,
         patch("fortriage.views.overview.run_pipeline") as mock_run_pipeline,
     ):
         mock_st.session_state = fake_state
         mock_st.file_uploader.return_value = None
-        mock_folder_picker.render.return_value = None
         mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
         # Even if st.button is mocked to report a "click" while disabled,
         # _run_analysis must not be invoked a second time in a real click
         # scenario — but here we assert the wiring itself is correct.
@@ -213,13 +212,12 @@ def test_render_empty_enables_run_button_when_no_analysis_in_progress() -> None:
     with (
         patch("fortriage.views.overview.st") as mock_st,
         patch("fortriage.views.overview.uploads") as mock_uploads,
-        patch("fortriage.views.overview.folder_picker") as mock_folder_picker,
         patch("fortriage.views.overview.run_pipeline") as mock_run_pipeline,
     ):
         mock_st.session_state = fake_state
         mock_st.file_uploader.return_value = None
-        mock_folder_picker.render.return_value = None
         mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
         mock_st.button.return_value = False
 
         _render_empty()

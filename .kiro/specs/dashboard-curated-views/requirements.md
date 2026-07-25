@@ -7,7 +7,8 @@ Views feature, derived from the approved design document. The feature
 replaces ForTriage's single raw-table MVP with four curated views —
 Overview, Drill-down, Executive Summary, and Report Explorer — navigable
 from a persistent sidebar, plus a multi-mechanism upload flow (direct
-files, `.zip`, folder) that feeds a single analysis run.
+files, `.zip`) that feeds a single analysis run. A third mechanism
+(folder picker) was evaluated and dropped from scope — see Requirement 3.
 
 ## Glossary
 
@@ -28,8 +29,9 @@ files, `.zip`, folder) that feeds a single analysis run.
   responsible for tab-switching between three additional corpus-level
   reports.
 - **Upload_Merger**: The `uploads.py` component responsible for merging
-  staged files from the direct, zip, and folder upload mechanisms and
-  applying filename exclusions.
+  staged files from the direct and zip upload mechanisms and applying
+  filename exclusions. A third mechanism (folder picker) was evaluated and
+  dropped from scope (see Requirement 3).
 - **Session_State_Manager**: The `state.py` component responsible for
   initializing, updating, and resetting `session_state` keys.
 - **Analysis_In_Progress**: The boolean `analysis_in_progress` session_state
@@ -114,35 +116,61 @@ analyzed and can begin again cleanly.
 ### Requirement 3: Multi-mechanism upload merging
 
 **User Story:** As a user, I want to add analysis source files through
-direct file selection, a `.zip` archive, or a folder picker, so that I can
-build my corpus using whichever mechanism is convenient.
+direct file selection or a `.zip` archive, so that I can build my corpus
+using whichever mechanism is convenient.
+
+> **Scope decision — folder-picker mechanism dropped.** An earlier version
+> of this requirement specified a third mechanism: a custom folder-picker
+> component (`components/folder_picker.py`) wrapping a native
+> `<input type="file" webkitdirectory multiple>` inside
+> `st.components.v1.html`. During implementation this was found to be
+> non-functional: `st.components.v1.html` renders a static iframe with no
+> return-value bridge back to Python — the `Streamlit.setComponentValue()`
+> mechanism it would need only exists for components registered via
+> `st.components.v1.declare_component`, which requires a compiled
+> JavaScript/TypeScript frontend build (Node.js/npm toolchain). Building
+> that frontend was evaluated and rejected for this project: it introduces
+> a build toolchain foreign to the project's Python-only conventions
+> (`tech.md`), is roughly the size of its own implementation effort, and
+> is not required, since the `.zip` mechanism (Requirement 3.2) already
+> covers the same "upload an entire folder of source files" use case
+> without that limitation. This is a deliberate, documented scope decision
+> — the same category as "AI Insights" being permanently out of scope —
+> not silent technical debt. The direct and `.zip` mechanisms below fully
+> cover file staging for this spec.
 
 #### Acceptance Criteria
 
 1. WHEN a user selects files through the direct multi-file uploader, THE
    Upload_Merger SHALL stage those files by name.
 2. WHEN a user uploads a `.zip` archive, THE Upload_Merger SHALL extract
-   entries whose extension is in `ALLOWED_EXTENSIONS`, flatten each entry's
-   path to its basename, and stage the result.
-3. WHEN a user selects files through the folder picker, THE Upload_Merger
-   SHALL validate each file against `ALLOWED_EXTENSIONS` and
-   `MAX_FILE_SIZE_MB` and stage the files that pass validation.
+   entries whose extension is in `ALLOWED_EXTENSIONS`, preserve each
+   entry's relative subfolder path, and stage the result — subject to the
+   path-containment check in Requirement 3.5. Subfolder structure is
+   preserved (not flattened) because Forti4D distinguishes files by their
+   real path internally, even though report columns only display the
+   basename.
 4. FOR ALL filenames staged by more than one upload mechanism, THE
    Upload_Merger SHALL retain the entry from the earliest-checked mechanism
-   in the order direct, then zip, then folder, and discard the later
-   duplicates.
-5. IF a zip entry's path contains `..` or is an absolute path, THEN THE
-   Upload_Merger SHALL confine that entry to the temporary upload directory
-   by writing it using only its basename.
-6. IF a zip or folder entry exceeds `MAX_FILE_SIZE_MB`, THEN THE
-   Upload_Merger SHALL exclude that entry from staging and THE Dashboard
-   SHALL display a single aggregate warning listing the skipped filenames.
+   in the order direct, then zip, and discard the later duplicate.
+5. IF a zip entry's path, resolved against a fixed virtual root, would
+   escape that root (a `..` traversal or an absolute path), THEN THE
+   Upload_Merger SHALL exclude that entry from staging entirely, rather
+   than admitting it under a flattened basename.
+6. IF a zip entry exceeds `MAX_FILE_SIZE_MB`, THEN THE Upload_Merger SHALL
+   exclude that entry from staging and THE Dashboard SHALL display a
+   single aggregate warning listing the skipped filenames.
 7. IF a zip entry's extension is absent from `ALLOWED_EXTENSIONS`, THEN THE
    Upload_Merger SHALL exclude that entry from staging without displaying a
    per-file error dialog.
 8. WHEN a user removes a staged-file chip, THE Upload_Merger SHALL add that
    filename to `excluded_filenames` and SHALL omit that filename from the
    merged result regardless of which mechanism staged it.
+9. IF two or more staged files share a basename after being sourced from
+   different subfolders of the same `.zip` archive, THEN THE Dashboard
+   SHALL display a warning noting the ambiguity (Forti4D analyzes each
+   file separately, but the `File` column in its reports may not
+   distinguish them from each other) without excluding either file.
 
 ### Requirement 4: Overview empty-state and analysis run
 
