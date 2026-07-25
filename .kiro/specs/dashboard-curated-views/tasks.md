@@ -141,22 +141,22 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - **Validates: Requirements 13.1, 8.7**
     - Test that Drilldown never renders `Clone_Status` or `Strategy`, and that every column/label used by its render functions is a member of `report_consolidated.csv`'s verified column list
 
-- [ ] 10. Implement `views/executive_summary.py`
-  - [ ] 10.1 Implement fallback message and `_split_markdown_sections`
+- [x] 10. Implement `views/executive_summary.py`
+  - [x] 10.1 Implement fallback message and `_split_markdown_sections`
     - WHILE `pipeline_result` is `None`, render a fallback message instead of body content
     - Split `project_summary` text on `## N. Title` headings into a `dict[int, str]` keyed exactly by the section numbers physically present in the text
     - _Requirements: 1.6, 10.1, 10.4_
-  - [ ]* 10.2 Write property test for section splitting
+  - [x] 10.2 Write property test for section splitting
     - **Property 7: Executive Summary never renumbers or fills gaps**
     - **Validates: Requirements 10.1, 10.4**
     - Generate markdown text with arbitrary subsets of section numbers present as `## N. Title` headings and assert the returned key set is exactly that subset, never renumbered or gap-filled
-  - [ ] 10.3 Implement `_parse_global_metrics` and KPI card rendering
+  - [x] 10.3 Implement `_parse_global_metrics` and KPI card rendering
     - Parse `- **Label**: Value` bullets from section 1; render each as a KPI card, displaying "—" for any missing bullet while the remaining KPI cards still render
     - _Requirements: 10.2, 10.5_
-  - [ ]* 10.4 Write unit test for missing-KPI-bullet edge case
+  - [x] 10.4 Write unit test for missing-KPI-bullet edge case
     - Test that a section-1 fixture missing one of the four documented KPI bullets renders "—" for that card only, with the other three cards rendering their real values
     - _Requirements: 10.5_
-  - [ ] 10.5 Implement literal markdown rendering of remaining sections
+  - [x] 10.5 Implement literal markdown rendering of remaining sections
     - Render every other section present in the split mapping, in ascending numeric order, as literal markdown identical to the source text
     - _Requirements: 10.3_
 
