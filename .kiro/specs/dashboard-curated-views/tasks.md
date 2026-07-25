@@ -160,39 +160,39 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - Render every other section present in the split mapping, in ascending numeric order, as literal markdown identical to the source text
     - _Requirements: 10.3_
 
-- [ ] 11. Implement `views/report_explorer.py`
-  - [ ] 11.1 Implement fallback message and segmented-control tab dispatch
+- [x] 11. Implement `views/report_explorer.py`
+  - [x] 11.1 Implement fallback message and segmented-control tab dispatch
     - WHILE `pipeline_result` is `None`, render a fallback message instead of body content
     - Render the three-option segmented control (Migration Strategy / Common Coupling / Clones); on selection, set `report_explorer_tab`
     - _Requirements: 1.6, 11.1, 11.2_
-  - [ ] 11.2 Implement per-tab table rendering with verified columns only
+  - [x] 11.2 Implement per-tab table rendering with verified columns only
     - Render `report_migration_strategy.csv` in its existing file order (no re-grouping/aggregation by `Strategy`); render `common_coupling.csv` and `report_clones.csv` each restricted to their verified column lists (14 / 6 / 8 columns respectively)
     - _Requirements: 11.3, 11.4_
-  - [ ]* 11.3 Write unit tests for Report Explorer's rendered column sets
+  - [x] 11.3 Write unit tests for Report Explorer's rendered column sets
     - **Property 4: Rendered columns match the verified real structure exactly (Report Explorer slice)**
     - **Validates: Requirements 13.1, 11.4**
     - Test that each tab renders exactly its verified column count (14/6/8) with no additional columns, and that Migration Strategy rows preserve file order rather than being grouped by `Strategy`
     - _Requirements: 11.3_
 
-- [ ] 12. Checkpoint - Ensure all tests pass
+- [x] 12. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 13. Rewrite `app.py` as router with sidebar navigation
-  - [ ] 13.1 Implement sidebar nav buttons with disabled gating
+- [x] 13. Rewrite `app.py` as router with sidebar navigation
+  - [x] 13.1 Implement sidebar nav buttons with disabled gating
     - Render Overview, Drill-down, Executive Summary, AI Insights, and Report Explorer nav entries; disable Drill-down/Executive Summary/Report Explorer while `pipeline_result is None`; render AI Insights permanently disabled regardless of state
     - _Requirements: 1.1, 1.2, 1.3, 1.5_
-  - [ ]* 13.2 Write unit tests for disabled navigation
+  - [x] 13.2 Write unit tests for disabled navigation
     - **Property 3: Disabled navigation truly blocks access, not just visually**
     - **Validates: Requirements 1.2, 1.4, 1.6**
     - Test that clicking a disabled nav entry leaves `current_view` unchanged, that clicking an enabled entry updates `current_view`, and that each of Drilldown/Executive Summary/Report Explorer independently renders its fallback message when `pipeline_result is None` even if `current_view` already targets it
-  - [ ] 13.3 Implement LAST RUN summary block and "New Analysis" wiring
+  - [x] 13.3 Implement LAST RUN summary block and "New Analysis" wiring
     - Render the "LAST RUN" label, `"{file_count} files · {unit_count} units"`, and the `YYYY-MM-DD HH:MM:SS` timestamp; render the "New Analysis" button wired to `state.reset_session_state()`
     - _Requirements: 2.1, 2.2, 2.3, 2.4_
-  - [ ] 13.4 Implement session-state init and `current_view` dispatch
+  - [x] 13.4 Implement session-state init and `current_view` dispatch
     - Call `state.init_session_state()` on every rerun; dispatch to `overview.render()`, `drilldown.render()`, `executive_summary.render()`, or `report_explorer.render()` based on `current_view`
     - _Requirements: 1.5, 12.1_
 
-- [ ] 14. Final checkpoint - Ensure all tests pass
+- [x] 14. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

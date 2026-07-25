@@ -1,67 +1,143 @@
 """Streamlit application entry point for ForTriage.
 
-This module wires together the UI and the pipeline interface.
-For this initial version it provides a minimal flow:
-1. User uploads Fortran source files.
-2. Pipeline runs and produces reports.
-3. The raw ``report_prioritization.csv`` is displayed as a table.
+This module is the top-level router: it owns page configuration and the
+persistent sidebar navigation, and dispatches to one of the curated view
+modules (``views/overview.py``, ``views/drilldown.py``,
+``views/executive_summary.py``, ``views/report_explorer.py``) based on
+``session_state.current_view``. It never renders view content itself.
 """
 
 from __future__ import annotations
 
-import tempfile
-from pathlib import Path
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import streamlit as st
 
-from fortriage.config import ALLOWED_EXTENSIONS
-from fortriage.pipeline import PipelineError, run_pipeline
+from fortriage import state
+from fortriage.views import drilldown, executive_summary, overview, report_explorer
+
+if TYPE_CHECKING:
+    from fortriage.pipeline import PipelineResult
+
+_VIEW_DISPATCH: dict[str, Callable[[], None]] = {
+    "overview": overview.render,
+    "drilldown": drilldown.render,
+    "executive_summary": executive_summary.render,
+    "report_explorer": report_explorer.render,
+}
+"""Maps ``current_view`` values to their view module's ``render`` function.
+
+"AI Insights" has no entry since it is permanently disabled and has no
+corresponding view module (out of scope for this spec).
+"""
 
 
 def main() -> None:
     """Application main — called by the top-level ``streamlit_app.py`` runner."""
     st.set_page_config(page_title="ForTriage", layout="wide")
-    st.title("ForTriage — Fortran Legacy Code Triage")
+    state.init_session_state()
 
-    uploaded_files = st.file_uploader(
-        "Upload Fortran source files",
-        type=[ext.lstrip(".") for ext in ALLOWED_EXTENSIONS],
-        accept_multiple_files=True,
-    )
+    pipeline_result = st.session_state.pipeline_result
+    _render_sidebar_nav(pipeline_result is None)
+    if pipeline_result is not None:
+        _render_last_run_summary(pipeline_result)
 
-    if not uploaded_files:
-        st.info("Upload one or more Fortran source files to begin analysis.")
-        return
-
-    if st.button("Run analysis"):
-        _execute_analysis(uploaded_files)
+    _dispatch_current_view()
 
 
 # ── Private helpers ──────────────────────────────────────────────────────────
 
 
-def _execute_analysis(uploaded_files: list) -> None:
-    """Persist uploads to a temp dir, invoke the pipeline, and display results."""
-    with tempfile.TemporaryDirectory(prefix="fortriage_upload_") as upload_dir:
-        upload_path = Path(upload_dir)
+def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
+    """Render the persistent sidebar title and navigation buttons.
 
-        for uf in uploaded_files:
-            dest = upload_path / uf.name
-            dest.write_bytes(uf.getbuffer())
+    Drill-down, Executive Summary, and Report Explorer are disabled while
+    ``pipeline_result_is_none`` is ``True``. AI Insights is permanently
+    disabled regardless of state (out of scope for this spec). Clicking an
+    enabled entry sets ``current_view`` to the corresponding view key.
+    """
+    with st.sidebar:
+        st.title("ForTriage")
 
-        with st.spinner("Running Forti4D pipeline…"):
-            try:
-                result = run_pipeline(upload_path)
-            except PipelineError as exc:
-                st.error(f"Pipeline failed:\n```\n{exc}\n```")
-                return
-            except FileNotFoundError as exc:
-                st.error(f"Missing expected output: {exc}")
-                return
+        if st.button(
+            "Overview",
+            disabled=False,
+            key="nav_overview",
+            use_container_width=True,
+        ):
+            st.session_state.current_view = "overview"
 
-    # ── Display raw prioritization report ────────────────────────────────
-    st.subheader("Prioritization Report (raw)")
-    st.dataframe(result.prioritization, use_container_width=True)
+        if st.button(
+            "Drill-down",
+            disabled=pipeline_result_is_none,
+            key="nav_drilldown",
+            use_container_width=True,
+        ):
+            st.session_state.current_view = "drilldown"
+
+        if st.button(
+            "Executive Summary",
+            disabled=pipeline_result_is_none,
+            key="nav_executive_summary",
+            use_container_width=True,
+        ):
+            st.session_state.current_view = "executive_summary"
+
+        st.button(
+            "AI Insights",
+            disabled=True,
+            key="nav_ai_insights",
+            use_container_width=True,
+        )
+
+        if st.button(
+            "Report Explorer",
+            disabled=pipeline_result_is_none,
+            key="nav_report_explorer",
+            use_container_width=True,
+        ):
+            st.session_state.current_view = "report_explorer"
+
+
+def _dispatch_current_view() -> None:
+    """Render the view module matching ``session_state.current_view``.
+
+    Falls back to Overview if ``current_view`` somehow holds an unrecognized
+    value — defensive against manual `session_state` tampering, since
+    `state.py`'s default and the nav buttons only ever set valid keys.
+    """
+    render = _VIEW_DISPATCH.get(st.session_state.current_view, overview.render)
+    render()
+
+
+def _render_last_run_summary(pipeline_result: PipelineResult) -> None:
+    """Render the sidebar's "LAST RUN" block and the "New Analysis" button.
+
+    Displays the "LAST RUN" label, the file/unit counts formatted as
+    ``"{file_count} files · {unit_count} units"``, and the run completion
+    timestamp formatted as ``YYYY-MM-DD HH:MM:SS``. Clicking "New Analysis"
+    resets every ``session_state`` key to its documented default.
+
+    :param pipeline_result: The current run's result, used to compute the
+        file and unit counts. Callers must only invoke this while
+        ``pipeline_result`` is not ``None``.
+    """
+    prioritization = pipeline_result.prioritization
+    file_count = prioritization["File"].nunique()
+    unit_count = len(prioritization)
+
+    completed_at = st.session_state.last_run_completed_at
+    timestamp = completed_at.strftime("%Y-%m-%d %H:%M:%S") if completed_at else "—"
+
+    with st.sidebar:
+        st.caption("LAST RUN")
+        st.write(f"{file_count} files · {unit_count} units")
+        st.caption(timestamp)
+
+        if st.button("New Analysis", key="new_analysis", use_container_width=True):
+            state.reset_session_state()
+            st.rerun()
 
 
 if __name__ == "__main__":
