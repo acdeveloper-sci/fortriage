@@ -117,26 +117,26 @@ and flat-package conventions from `structure.md`/`standards.md`.
 - [x] 8. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 9. Implement `views/drilldown.py`
-  - [ ] 9.1 Implement fallback message, unit selector, and default selection
+- [x] 9. Implement `views/drilldown.py`
+  - [x] 9.1 Implement fallback message, unit selector, and default selection
     - WHILE `pipeline_result` is `None`, render a fallback message instead of body content
     - Build the searchable unit selector from `report_consolidated.csv` rows; default to the alphabetically first unit when `selected_unit` is `None`, otherwise pre-select `selected_unit`
     - _Requirements: 1.6, 8.1, 8.2_
-  - [ ] 9.2 Implement `_lookup_tier_and_score` cross-reference and header rendering
+  - [x] 9.2 Implement `_lookup_tier_and_score` cross-reference and header rendering
     - Match both `File` and `Unit` against `report_prioritization.csv`; render "—" for tier and score when no match exists, without raising
     - _Requirements: 8.3, 8.4, 13.2_
-  - [ ]* 9.3 Write unit test for cross-file `Unit` collision
+  - [x] 9.3 Write unit test for cross-file `Unit` collision
     - Test `_lookup_tier_and_score` against a fixture where the same `Unit` name (e.g. `calc_growth`) appears in two different files with different scores, asserting the correct file-specific row is returned for each
     - _Requirements: 8.3, 13.2_
-  - [ ]* 9.4 Write property test for tier/score cross-reference
+  - [x] 9.4 Write property test for tier/score cross-reference
     - **Property 2: Tier/score cross-reference is keyed by (File, Unit), never Unit alone**
     - **Validates: Requirements 8.3, 13.2**
     - Generate arbitrary corpora containing intentionally colliding `Unit` names across distinct `File` values and assert `_lookup_tier_and_score` never returns another file's row for the requested `(File, Unit)` pair
-  - [ ] 9.5 Implement Complexity, Coupling, Density, and Reachability body sections
+  - [x] 9.5 Implement Complexity, Coupling, Density, and Reachability body sections
     - Render `CC`/`LOC`/`SLOC_net`, `Fan_In`/`Fan_Out`/`N_Common_Blocks`, and `Pct_Comment`/`CC_SLOC` as metric bars from `report_consolidated.csv`; render the Reachability `Status` badge, `Via_Entry_Points` chip list ("—" when empty), and `Pct_Legacy` bar
     - Never render `Clone_Status` or `Strategy`
     - _Requirements: 8.5, 8.6, 8.7, 13.1_
-  - [ ]* 9.6 Write unit tests for Drilldown's rendered column set
+  - [x] 9.6 Write unit tests for Drilldown's rendered column set
     - **Property 4: Rendered columns match the verified real structure exactly (Drilldown slice)**
     - **Validates: Requirements 13.1, 8.7**
     - Test that Drilldown never renders `Clone_Status` or `Strategy`, and that every column/label used by its render functions is a member of `report_consolidated.csv`'s verified column list
