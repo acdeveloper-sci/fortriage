@@ -81,40 +81,40 @@ and flat-package conventions from `structure.md`/`standards.md`.
     - `open_unit_modal(file, unit)` as an `@st.dialog`: look up the single matching `report_prioritization.csv` row by `(File, Unit)`, render header/grid/footer, and on "Open full drill-down ->" set `state.selected_unit` and `state.current_view` via `state.py` without altering any other session key
     - _Requirements: 7.1, 7.2, 7.3, 12.4_
 
-- [ ] 7. Implement `views/overview.py`
-  - [ ] 7.1 Implement Overview empty-state upload flow and run-analysis handler
+- [x] 7. Implement `views/overview.py`
+  - [x] 7.1 Implement Overview empty-state upload flow and run-analysis handler
     - Render the direct multi-file uploader, zip uploader, `folder_picker.render()`, and the merged staged-file list as removable chips (via `uploads.merge_upload_sources`)
     - On "Run analysis" click: set `analysis_in_progress = True` before invoking `run_pipeline`, disable the button (or show a spinner) while `True`, and reset `analysis_in_progress = False` on every exit path (success, `PipelineError`, `FileNotFoundError`) via `try/finally`
     - On success set `pipeline_result`, `last_run_completed_at`, `run_id`; on `PipelineError` show the stderr tail and leave `pipeline_result` unset; on `FileNotFoundError` name the missing file and leave `pipeline_result` unset
     - _Requirements: 3.1, 3.3, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8_
-  - [ ]* 7.2 Write unit tests for the run-analysis handler
+  - [x] 7.2 Write unit tests for the run-analysis handler
     - **Property 9: Run analysis cannot be invoked concurrently for the same run**
     - **Validates: Requirements 4.4, 4.6, 4.7, 4.8**
     - Test that `analysis_in_progress` is `True` for the duration of a mocked `run_pipeline` call and `False` again after each of the three exit paths (success, `PipelineError`, `FileNotFoundError`), and that a click while `analysis_in_progress` is `True` does not invoke `run_pipeline` a second time
-  - [ ] 7.3 Implement Overview results-state header, summary cards, and charts
+  - [x] 7.3 Implement Overview results-state header, summary cards, and charts
     - Render title "Overview", subtitle with unit/file counts, and `run_id`
     - Render five tier summary cards (count + % share) and both Altair charts, each computed from the complete, unfiltered `report_prioritization.csv` of the current run and rendered via its own `st.altair_chart` call
     - _Requirements: 5.1, 5.2, 5.3, 5.5_
-  - [ ]* 7.4 Write property test for chart data independence from filters
+  - [x] 7.4 Write property test for chart data independence from filters
     - **Property 8: Charts always reflect the full corpus, independent of table filters**
     - **Validates: Requirements 5.4**
     - Generate arbitrary `(search, type, tier)` filter states and assert the DataFrame passed to both chart builder functions is always the full, unfiltered `report_prioritization.csv` regardless of filter state
-  - [ ] 7.5 Implement Overview filterable table
+  - [x] 7.5 Implement Overview filterable table
     - Render the eleven verified columns with combinable search/type/tier filters and a "Showing X of Y" indicator; render all eleven headers with an empty body when zero rows match
     - _Requirements: 6.1, 6.2, 6.4, 6.5, 6.6_
-  - [ ]* 7.6 Write property test for filter combination
+  - [x] 7.6 Write property test for filter combination
     - **Property 1: Filter combination narrows, never replaces**
     - **Validates: Requirements 6.2, 6.3, 6.4**
     - Generate arbitrary `(search, type, tier)` triples over a fixed corpus fixture; assert the visible set equals the intersection of the three individual predicates, and that relaxing any one filter to its default only adds rows back without hiding rows still matching the other two filters
-  - [ ] 7.7 Wire table row-click to `unit_modal` and modal-to-Drilldown handoff
+  - [x] 7.7 Wire table row-click to `unit_modal` and modal-to-Drilldown handoff
     - Wire `st.dataframe(..., on_select="rerun", selection_mode="single-row")` to `components.unit_modal.open_unit_modal()`; when no row-click handling is present, the table still renders and filters normally
     - _Requirements: 7.1, 7.2, 7.3, 7.5_
-  - [ ]* 7.8 Write property test for modal-to-Drilldown handoff
+  - [x] 7.8 Write property test for modal-to-Drilldown handoff
     - **Property 6: Modal to Drill-down handoff selects the intended unit**
     - **Validates: Requirements 7.3, 7.4**
     - Generate arbitrary `(file, unit)` pairs present in a fixture corpus; simulate the modal's "Open full drill-down ->" action and assert the next Drilldown render's pre-selected value corresponds exactly to that pair, regardless of any previously selected unit
 
-- [ ] 8. Checkpoint - Ensure all tests pass
+- [x] 8. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 9. Implement `views/drilldown.py`
