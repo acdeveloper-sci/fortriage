@@ -15,7 +15,12 @@ from unittest.mock import MagicMock, patch
 
 from fortriage.pipeline import PipelineError
 from fortriage.uploads import StagedFile
-from fortriage.views.overview import _render_empty, _run_analysis
+from fortriage.views.overview import (
+    _ROTATING_STATUS_MESSAGES,
+    _render_empty,
+    _run_analysis,
+    _show_rotating_spinner_while,
+)
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -36,6 +41,7 @@ def _fake_session_state(**overrides) -> SimpleNamespace:
         "uploader_reset_token": 0,
         "overview_table_reset_token": 0,
         "last_zip_identity": None,
+        "sample_fixtures_loaded": False,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
@@ -44,7 +50,7 @@ def _fake_session_state(**overrides) -> SimpleNamespace:
 def _button_side_effect_for(clicked_label: str):
     """Build an ``st.button`` side effect that reports a click for exactly
     one label, mirroring real Streamlit semantics where only the button the
-    user actually clicked returns ``True``. Avoids the "Limpiar todo" button
+    user actually clicked returns ``True``. Avoids the "Clear all" button
     (rendered before the upload widgets in ``_render_empty``) being reported
     as clicked whenever a test only cares about a different button.
     """
@@ -175,6 +181,55 @@ def test_analysis_in_progress_is_true_during_run_pipeline_call() -> None:
     assert fake_state.analysis_in_progress is False
 
 
+# ── Rotating cosmetic spinner message (Group 5) ─────────────────────────────
+
+
+def test_rotating_spinner_cycles_through_every_message() -> None:
+    """`_show_rotating_spinner_while` shows each rotating message in order
+    while the worker is alive, and stops once it finishes.
+
+    Purely cosmetic: no real progress signal is read from the pipeline —
+    `worker.is_alive()` is the only thing driving whether another message
+    is shown.
+    """
+    fake_worker = MagicMock()
+    # Alive for exactly len(_ROTATING_STATUS_MESSAGES) iterations, then done.
+    alive_sequence = [True] * len(_ROTATING_STATUS_MESSAGES) + [False]
+    fake_worker.is_alive.side_effect = alive_sequence
+
+    with patch("fortriage.views.overview.st") as mock_st:
+        _show_rotating_spinner_while(fake_worker)
+
+    spinner_messages = [call.args[0] for call in mock_st.spinner.call_args_list]
+    assert spinner_messages == list(_ROTATING_STATUS_MESSAGES)
+
+
+def test_rotating_spinner_shows_nothing_when_worker_already_done() -> None:
+    """If the worker has already finished, no spinner message is shown at all."""
+    fake_worker = MagicMock()
+    fake_worker.is_alive.return_value = False
+
+    with patch("fortriage.views.overview.st") as mock_st:
+        _show_rotating_spinner_while(fake_worker)
+
+    mock_st.spinner.assert_not_called()
+
+
+def test_rotating_spinner_wraps_around_for_long_running_analysis() -> None:
+    """For a run longer than one full cycle, messages repeat from the start."""
+    fake_worker = MagicMock()
+    cycle_length = len(_ROTATING_STATUS_MESSAGES)
+    # Alive for two full cycles, then done.
+    alive_sequence = [True] * (cycle_length * 2) + [False]
+    fake_worker.is_alive.side_effect = alive_sequence
+
+    with patch("fortriage.views.overview.st") as mock_st:
+        _show_rotating_spinner_while(fake_worker)
+
+    spinner_messages = [call.args[0] for call in mock_st.spinner.call_args_list]
+    assert spinner_messages == list(_ROTATING_STATUS_MESSAGES) * 2
+
+
 # ── Concurrent-click guard (UI-level wiring) ────────────────────────────────
 #
 # The actual guarantee that a click cannot invoke run_pipeline a second time
@@ -208,7 +263,8 @@ def test_render_empty_disables_run_button_while_analysis_in_progress() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
-        # No button click at all here — "Limpiar todo" must not fire either.
+        mock_uploads.compute_total_staged_size.return_value = 0
+        # No button click at all here — "Clear all" must not fire either.
         mock_st.button.return_value = False
 
         _render_empty()
@@ -242,6 +298,7 @@ def test_render_empty_enables_run_button_when_no_analysis_in_progress() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()
@@ -279,6 +336,7 @@ def test_render_empty_shows_no_files_error_and_skips_run_when_nothing_staged() -
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.side_effect = _button_side_effect_for("Run analysis")
 
         _render_empty()
@@ -287,7 +345,7 @@ def test_render_empty_shows_no_files_error_and_skips_run_when_nothing_staged() -
     mock_st.error.assert_called_once()
     (message,), _ = mock_st.error.call_args
     assert "report_prioritization.csv" not in message
-    assert "No se ha cargado ningún archivo" in message
+    assert "No file has been uploaded" in message
 
 
 def test_render_empty_runs_analysis_when_files_are_staged() -> None:
@@ -311,9 +369,10 @@ def test_render_empty_runs_analysis_when_files_are_staged() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         # Only "Run analysis" reports a click; the chip for `main.f90` (a
         # direct-mechanism file, no "/") renders with no "×" at all now, and
-        # "Limpiar todo" is not clicked either.
+        # "Clear all" is not clicked either.
         mock_st.button.side_effect = _button_side_effect_for("Run analysis")
 
         _render_empty()
@@ -346,6 +405,7 @@ def test_render_empty_direct_chip_has_no_remove_button() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()
@@ -375,6 +435,7 @@ def test_render_empty_zip_chip_has_remove_button() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()
@@ -383,11 +444,11 @@ def test_render_empty_zip_chip_has_remove_button() -> None:
     mock_st.rerun.assert_called()
 
 
-# ── "Limpiar todo" button (UX plan) ─────────────────────────────────────────
+# ── "Clear all" button (UX plan) ─────────────────────────────────────────
 
 
 def test_clear_all_button_resets_uploader_token_and_exclusions() -> None:
-    """Clicking "Limpiar todo" bumps the uploader reset token and clears
+    """Clicking "Clear all" bumps the uploader reset token and clears
     `excluded_filenames`/`last_zip_identity`, then reruns.
     """
     fake_state = _fake_session_state(
@@ -407,7 +468,8 @@ def test_clear_all_button_resets_uploader_token_and_exclusions() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
-        mock_st.button.side_effect = _button_side_effect_for("🗑️ Limpiar todo")
+        mock_uploads.compute_total_staged_size.return_value = 0
+        mock_st.button.side_effect = _button_side_effect_for("🗑️ Clear all")
 
         _render_empty()
 
@@ -418,7 +480,7 @@ def test_clear_all_button_resets_uploader_token_and_exclusions() -> None:
 
 
 def test_clear_all_button_not_clicked_leaves_state_untouched() -> None:
-    """When "Limpiar todo" is not clicked, no reset-related state changes."""
+    """When "Clear all" is not clicked, no reset-related state changes."""
     fake_state = _fake_session_state(
         uploader_reset_token=2,
         excluded_filenames={"modulo_a/calc.f90"},
@@ -438,6 +500,7 @@ def test_clear_all_button_not_clicked_leaves_state_untouched() -> None:
         # No zip currently uploaded, and identity matches (None == None) —
         # `_sync_excluded_filenames_with_zip_identity` should not clear.
         mock_uploads.compute_zip_identity.return_value = ("corpus.zip", 100)
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()
@@ -472,6 +535,7 @@ def test_zip_identity_change_clears_excluded_filenames() -> None:
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         # A different zip is now uploaded.
         mock_uploads.compute_zip_identity.return_value = ("new.zip", 200)
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()
@@ -500,6 +564,7 @@ def test_zip_removed_clears_excluded_filenames() -> None:
         mock_uploads.find_oversized_zip_entries.return_value = []
         mock_uploads.find_duplicate_direct_filenames.return_value = []
         mock_uploads.compute_zip_identity.return_value = None
+        mock_uploads.compute_total_staged_size.return_value = 0
         mock_st.button.return_value = False
 
         _render_empty()

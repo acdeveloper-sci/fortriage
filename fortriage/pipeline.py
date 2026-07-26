@@ -27,11 +27,18 @@ from fortriage.config import (
     REPORT_CONSOLIDATED,
     REPORT_MIGRATION_STRATEGY,
     REPORT_PRIORITIZATION,
+    STDERR_TAIL_LINES,
 )
 
 
 class PipelineError(Exception):
-    """Raised when the Forti4D pipeline exits with a non-zero return code."""
+    """Raised when the Forti4D pipeline exits with a non-zero return code.
+
+    Also raised for unexpected system-level failures while invoking it
+    (e.g. the ``forti4d`` executable is not found in PATH), wrapping the
+    original exception so callers only ever need to handle one exception
+    type for "the pipeline could not produce a result".
+    """
 
 
 @dataclass(frozen=True)
@@ -77,7 +84,9 @@ def run_pipeline(source_dir: Path) -> PipelineResult:
     Raises
     ------
     PipelineError
-        If the ``forti4d`` process exits with a non-zero return code.
+        If the ``forti4d`` process exits with a non-zero return code, or
+        if invoking it fails at the system level (e.g. the executable is
+        not found in PATH).
     FileNotFoundError
         If expected output files are missing after a successful run.
     """
@@ -101,17 +110,28 @@ def run_pipeline(source_dir: Path) -> PipelineResult:
             "PYTHONIOENCODING": "utf-8",
         }
 
-        result = subprocess.run(  # noqa: S603
-            [FORTI4D_COMMAND, *FORTI4D_FLAGS],
-            env=env,
-            capture_output=True,
-            text=True,
-        )
+        try:
+            result = subprocess.run(  # noqa: S603
+                [FORTI4D_COMMAND, *FORTI4D_FLAGS],
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+        except Exception as exc:
+            # Safety net for unexpected system-level failures invoking the
+            # subprocess itself (e.g. the `forti4d` executable is not on
+            # PATH, raising FileNotFoundError from subprocess.run) — these
+            # are distinct from a completed-but-failing forti4d run
+            # (handled by the `returncode != 0` branch below) and would
+            # otherwise surface to the user as a raw Streamlit traceback.
+            raise PipelineError(
+                f"Could not start the forti4d analysis process: {exc}"
+            ) from exc
 
         if result.returncode != 0:
             raise PipelineError(
                 f"forti4d exited with code {result.returncode}.\n"
-                f"stderr: {result.stderr.strip()}"
+                f"stderr: {_tail(result.stderr, STDERR_TAIL_LINES)}"
             )
 
         # Read outputs into memory BEFORE the temp dirs are deleted.
@@ -133,6 +153,26 @@ def run_pipeline(source_dir: Path) -> PipelineResult:
 
 
 # ── Private helpers ──────────────────────────────────────────────────────────
+
+
+def _tail(text: str, max_lines: int) -> str:
+    """Return the last *max_lines* non-empty lines of *text*, stripped.
+
+    Used to curate a `PipelineError` message: forti4d's raw stderr can be
+    long and mostly irrelevant to the actual failure, so only the trailing
+    lines (which tend to carry the actual error) are kept.
+
+    :param text: Raw stderr text (already whitespace-stripped by the
+        caller is not required — leading/trailing blank lines are ignored
+        here).
+    :param max_lines: Maximum number of trailing lines to keep.
+    :return: The trailing lines joined back with newlines, or the literal
+        string ``"(no output)"`` if *text* has no non-empty lines at all.
+    """
+    lines = [line for line in text.strip().splitlines() if line.strip()]
+    if not lines:
+        return "(no output)"
+    return "\n".join(lines[-max_lines:])
 
 
 def _read_csv(path: Path) -> pd.DataFrame:

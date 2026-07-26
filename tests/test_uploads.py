@@ -27,6 +27,8 @@ import zipfile
 from unittest.mock import patch
 
 from fortriage.uploads import (
+    StagedFile,
+    compute_total_staged_size,
     compute_zip_identity,
     extract_zip_entries,
     find_duplicate_direct_filenames,
@@ -396,3 +398,21 @@ def test_compute_zip_identity_matches_for_same_zip() -> None:
     second = compute_zip_identity(_MockZipFile("corpus.zip", 4096))
 
     assert first == second
+
+
+# ── Total staged size (large-corpus warning input) ─────────────────────────
+
+
+def test_compute_total_staged_size_sums_every_file() -> None:
+    """The total is the sum of every staged file's byte length."""
+    staged = [
+        StagedFile(name="a.f90", data=b"12345"),
+        StagedFile(name="b.f90", data=b"1234567890"),
+    ]
+
+    assert compute_total_staged_size(staged) == 15
+
+
+def test_compute_total_staged_size_returns_zero_for_empty_list() -> None:
+    """An empty staged-file list has a total size of zero."""
+    assert compute_total_staged_size([]) == 0

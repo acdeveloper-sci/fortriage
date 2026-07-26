@@ -15,7 +15,7 @@ import html
 
 import streamlit as st
 
-from fortriage.config import REACHABILITY_COLORS, TIER_COLORS
+from fortriage.config import REACHABILITY_COLORS, TIER_COLORS, TIER_ORDER
 
 _FALLBACK_COLOR: str = "#9AA5B1"
 """Neutral gray used when a tier or status value is not a recognized key."""
@@ -82,3 +82,31 @@ def render_chip_list(items: list[str]) -> None:
         for item in items
     )
     st.markdown(chips, unsafe_allow_html=True)
+
+
+_TIER_DESCRIPTIONS: dict[str, str] = {
+    "CRITICAL": "Highest priority: complex, heavily coupled, and reachable.",
+    "HIGH": "High priority: significant complexity or coupling.",
+    "MEDIUM": "Moderate priority: worth reviewing, not urgent.",
+    "LOW": "Low priority: simple and/or loosely coupled.",
+    "DEAD_CODE": "Unreachable from any entry point.",
+}
+"""Short human-readable description per tier, shown in the legend popover."""
+
+
+def render_tier_legend() -> None:
+    """Render an ``st.popover`` explaining every tier and the score range.
+
+    Tier names/colors are read directly from ``TIER_ORDER``/``TIER_COLORS``
+    so this never duplicates that text independently — it always reflects
+    whatever tiers ``config.py`` currently defines.
+    """
+    with st.popover("What do tiers and score mean?"):
+        st.caption(
+            "Score (0-100) reflects overall migration priority: complexity, "
+            "coupling, and reachability combined. Higher score = higher "
+            "priority to triage."
+        )
+        for tier in TIER_ORDER:
+            render_tier_badge(tier)
+            st.caption(_TIER_DESCRIPTIONS.get(tier, ""))

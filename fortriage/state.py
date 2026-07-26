@@ -40,6 +40,10 @@ def _defaults() -> dict[str, Any]:
         "overview_table_reset_token": 0,
         "uploader_reset_token": 0,
         "last_zip_identity": None,
+        # `True` after the "Load sample fixtures" button is clicked, so the
+        # committed `SAMPLE_FIXTURES_ZIP` is fed through the existing zip
+        # upload path (see `views/overview.py`) until reset.
+        "sample_fixtures_loaded": False,
     }
 
 

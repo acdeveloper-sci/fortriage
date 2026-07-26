@@ -11,7 +11,9 @@ filterable results table.
 
 from __future__ import annotations
 
+import io
 import tempfile
+import threading
 from datetime import datetime
 from pathlib import Path
 
@@ -19,9 +21,16 @@ import pandas as pd
 import streamlit as st
 
 from fortriage import uploads
+from fortriage.components.badges import render_tier_legend
 from fortriage.components.charts import cc_fanin_scatter_chart, tier_distribution_chart
 from fortriage.components.unit_modal import open_unit_modal
-from fortriage.config import ALLOWED_EXTENSIONS, MAX_FILE_SIZE_MB, TIER_ORDER
+from fortriage.config import (
+    ALLOWED_EXTENSIONS,
+    LARGE_CORPUS_WARNING_THRESHOLD_MB,
+    MAX_FILE_SIZE_MB,
+    SAMPLE_FIXTURES_ZIP,
+    TIER_ORDER,
+)
 from fortriage.pipeline import PipelineError, PipelineResult, run_pipeline
 
 TABLE_COLUMNS: list[str] = [
@@ -61,7 +70,7 @@ def _render_empty() -> None:
     with clear_col:
         st.write("")
         if st.button(
-            "🗑️ Limpiar todo",
+            "🗑️ Clear all",
             key="clear_all_uploads",
             use_container_width=True,
         ):
@@ -74,7 +83,7 @@ def _render_empty() -> None:
     # the browser reports as the widget's *entire* current selection) — the
     # only way to clear it is to recreate the widget under a new key. This
     # keeps the upload area visually in sync with the staged-file list
-    # whenever "Limpiar todo" is used.
+    # whenever "Clear all" is used.
     reset_token = st.session_state.uploader_reset_token
     direct_files = st.file_uploader(
         "Upload Fortran source files",
@@ -88,30 +97,59 @@ def _render_empty() -> None:
         key=f"zip_uploader_{reset_token}",
     )
 
+    if st.button("📦 Load sample fixtures", key="load_sample_fixtures"):
+        st.session_state.sample_fixtures_loaded = True
+        st.rerun()
+    if st.session_state.sample_fixtures_loaded and zip_file is None:
+        st.caption('Sample fixtures loaded — click "Clear all" to remove them.')
+
+    # Identity-based exclusion syncing only concerns real, widget-based zip
+    # uploads (see `_sync_excluded_filenames_with_zip_identity`'s docstring)
+    # — it is intentionally evaluated against `zip_file` itself, never the
+    # sample-fixtures fallback resolved below.
     _sync_excluded_filenames_with_zip_identity(zip_file)
 
+    # A real upload always takes precedence; the committed sample-fixtures
+    # zip is used only as a fallback once "Load sample fixtures" has been
+    # clicked and no real zip is currently uploaded. Either way, this feeds
+    # into the same, unmodified zip upload path (extract_zip_entries via
+    # merge_upload_sources) — no new loading mechanism.
+    effective_zip_source = _resolve_effective_zip_source(zip_file)
+
+    # `staged_files` is computed here, right after the uploaders, regardless
+    # of where "Run analysis" and the file list are rendered below — moving
+    # the button above the list (per the layout tweak below) only changes
+    # render order, never this computation's place in the code.
     staged_files = uploads.merge_upload_sources(
         direct_files,
-        zip_file,
+        effective_zip_source,
         st.session_state.excluded_filenames,
     )
 
     _render_rejected_direct_duplicates_warning(direct_files)
-    _render_oversized_entries_warning(zip_file)
+    _render_oversized_entries_warning(effective_zip_source)
     _render_duplicate_basename_warning(staged_files)
-    _render_staged_file_chips(staged_files)
+    _render_large_corpus_warning(staged_files)
 
     if st.button("Run analysis", disabled=st.session_state.analysis_in_progress):
         if not staged_files:
-            st.error("No se ha cargado ningún archivo para analizar.")
+            st.error("No file has been uploaded for analysis.")
         else:
             _run_analysis(staged_files)
+
+    st.caption(f"{len(staged_files)} file(s) staged")
+    _render_staged_file_chips(staged_files)
+    if not staged_files:
+        st.caption(
+            "No files staged yet — upload Fortran sources directly or via a "
+            ".zip archive above, then click Run analysis."
+        )
 
 
 def _reset_upload_area() -> None:
     """Clear both uploaders and every upload-related exclusion/identity key.
 
-    Wired to the explicit "Limpiar todo" button — the deliberate, visible
+    Wired to the explicit "Clear all" button — the deliberate, visible
     counterpart to the removed per-chip resets: recreates both
     `file_uploader` widgets empty (via the reset token, since neither
     supports removing files from its own state) and clears
@@ -120,6 +158,7 @@ def _reset_upload_area() -> None:
     st.session_state.uploader_reset_token += 1
     st.session_state.excluded_filenames = set()
     st.session_state.last_zip_identity = None
+    st.session_state.sample_fixtures_loaded = False
 
 
 def _sync_excluded_filenames_with_zip_identity(zip_file) -> None:
@@ -140,6 +179,29 @@ def _sync_excluded_filenames_with_zip_identity(zip_file) -> None:
     if current_identity != st.session_state.last_zip_identity:
         st.session_state.excluded_filenames = set()
     st.session_state.last_zip_identity = current_identity
+
+
+def _resolve_effective_zip_source(zip_file):
+    """Return the zip source to feed into the merge, real upload or sample.
+
+    A real ``zip_file`` upload always takes precedence. Only when nothing
+    is uploaded AND "Load sample fixtures" has been clicked does this fall
+    back to a fresh in-memory file object wrapping the committed
+    :data:`SAMPLE_FIXTURES_ZIP`, so the exact same
+    :func:`uploads.extract_zip_entries` path handles it — no new loading
+    mechanism, per the design constraint for this feature.
+
+    :param zip_file: Whatever the zip ``st.file_uploader`` currently
+        returns, or ``None``.
+    :return: *zip_file* unchanged if not ``None``; otherwise a file-like
+        object over :data:`SAMPLE_FIXTURES_ZIP`'s bytes if the sample
+        fixtures flag is set; otherwise ``None``.
+    """
+    if zip_file is not None:
+        return zip_file
+    if not st.session_state.sample_fixtures_loaded:
+        return None
+    return io.BytesIO(SAMPLE_FIXTURES_ZIP.read_bytes())
 
 
 def _render_rejected_direct_duplicates_warning(direct_files: list) -> None:
@@ -220,6 +282,25 @@ def _render_duplicate_basename_warning(staged_files: list) -> None:
     )
 
 
+def _render_large_corpus_warning(staged_files: list) -> None:
+    """Warn when the total staged corpus exceeds the large-corpus threshold.
+
+    Purely advisory: shown before "Run analysis" is clicked, but never
+    disables the button or changes the analysis itself. The message is
+    intentionally generic (no specific MB figure or reference dataset),
+    since the threshold is an internal implementation detail, not
+    something the user needs to reason about.
+
+    :param staged_files: The merged, deduplicated list of staged files.
+    """
+    threshold_bytes = LARGE_CORPUS_WARNING_THRESHOLD_MB * 1024 * 1024
+    total_bytes = uploads.compute_total_staged_size(staged_files)
+    if total_bytes <= threshold_bytes:
+        return
+
+    st.warning("Large corpus detected — analysis may take longer than usual.")
+
+
 def _is_zip_sourced(staged_file_name: str) -> bool:
     """Return whether a staged file's name indicates it came from the zip.
 
@@ -262,6 +343,23 @@ def _render_staged_file_chips(staged_files: list) -> None:
             remove_col.write("")
 
 
+_ROTATING_STATUS_MESSAGES: tuple[str, ...] = (
+    "Running analysis...",
+    "Processing Fortran units...",
+    "Almost there...",
+)
+"""Cosmetic-only messages cycled on the spinner while `run_pipeline` runs.
+
+Carries no real progress information — there is no per-step signal wired
+from the pipeline here, just a rotating placeholder so a long-running
+analysis doesn't look frozen. `pipeline.py`'s `subprocess.run` contract is
+completely untouched by this rotation.
+"""
+
+_ROTATION_INTERVAL_SECONDS: float = 3.0
+"""How long each rotating status message is shown before advancing."""
+
+
 def _run_analysis(staged_files: list) -> None:
     """Write staged files to a temp dir, invoke the pipeline, and store results.
 
@@ -281,15 +379,32 @@ def _run_analysis(staged_files: list) -> None:
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(staged_file.getbuffer())
 
-            with st.spinner("Running analysis..."):
+            outcome: dict[str, object] = {}
+
+            def _invoke_pipeline() -> None:
                 try:
-                    result = run_pipeline(upload_path)
-                except PipelineError as exc:
+                    outcome["result"] = run_pipeline(upload_path)
+                except (PipelineError, FileNotFoundError) as exc:
+                    outcome["error"] = exc
+
+            # run_pipeline() is a blocking call (subprocess.run), so it is
+            # run in a background thread purely so the main thread can keep
+            # rotating the spinner's message while waiting for it — this
+            # does not change run_pipeline's own contract or behavior.
+            worker = threading.Thread(target=_invoke_pipeline, daemon=True)
+            worker.start()
+            _show_rotating_spinner_while(worker)
+            worker.join()
+
+            if "error" in outcome:
+                exc = outcome["error"]
+                if isinstance(exc, PipelineError):
                     st.error(f"Pipeline failed:\n```\n{exc}\n```")
-                    return
-                except FileNotFoundError as exc:
+                else:
                     st.error(f"Missing expected output: {exc}")
-                    return
+                return
+
+            result = outcome["result"]
 
         st.session_state.pipeline_result = result
         st.session_state.last_run_completed_at = datetime.now()
@@ -298,6 +413,28 @@ def _run_analysis(staged_files: list) -> None:
         st.session_state.analysis_in_progress = False
 
     st.rerun()
+
+
+def _show_rotating_spinner_while(worker: threading.Thread) -> None:
+    """Show a rotating cosmetic status message while *worker* is running.
+
+    Re-enters ``st.spinner`` with the next message in
+    :data:`_ROTATING_STATUS_MESSAGES` every :data:`_ROTATION_INTERVAL_SECONDS`
+    while *worker* is alive. Purely cosmetic — no real progress bar, and no
+    per-step signal is read from the pipeline; this only wraps the wait so
+    the displayed message changes instead of sitting static for a
+    long-running run.
+
+    :param worker: The already-started thread running ``run_pipeline``.
+    """
+    message_index = 0
+    while worker.is_alive():
+        message = _ROTATING_STATUS_MESSAGES[
+            message_index % len(_ROTATING_STATUS_MESSAGES)
+        ]
+        with st.spinner(message):
+            worker.join(timeout=_ROTATION_INTERVAL_SECONDS)
+        message_index += 1
 
 
 def _generate_run_id() -> str:
@@ -321,6 +458,7 @@ def _render_results(result: PipelineResult) -> None:
     st.caption(
         f"Prioritized triage across {unit_count} units from {file_count} source files."
     )
+    render_tier_legend()
 
     _render_tier_cards(prioritization, unit_count)
 

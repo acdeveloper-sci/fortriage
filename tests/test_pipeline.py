@@ -20,7 +20,8 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from fortriage.pipeline import PipelineResult, run_pipeline
+from fortriage.config import STDERR_TAIL_LINES
+from fortriage.pipeline import PipelineError, PipelineResult, run_pipeline
 
 # ── Minimal valid CSV/Markdown fixtures for each expected output file ───────
 
@@ -120,3 +121,82 @@ def test_run_pipeline_success_populates_all_six_fields(source_dir: Path) -> None
 
     assert isinstance(result.project_summary, str)
     assert result.project_summary.strip() != ""
+
+
+# ── Curated stderr tail on non-zero exit (Group 6a) ─────────────────────────
+
+
+def test_pipeline_error_message_contains_only_stderr_tail(source_dir: Path) -> None:
+    """A `PipelineError` message keeps only the last `STDERR_TAIL_LINES`
+    lines of stderr, not the full raw output.
+    """
+    noise_lines = [f"noise line {i}" for i in range(50)]
+    real_error_line = "FATAL: unexpected token at line 12"
+    full_stderr = "\n".join([*noise_lines, real_error_line])
+
+    def _fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0] if args else [], returncode=1, stdout="", stderr=full_stderr
+        )
+
+    with patch("fortriage.pipeline.subprocess.run", side_effect=_fake_run):
+        with pytest.raises(PipelineError) as exc_info:
+            run_pipeline(source_dir)
+
+    message = str(exc_info.value)
+    assert real_error_line in message
+    assert "noise line 0" not in message
+    # At most STDERR_TAIL_LINES lines of stderr content should survive.
+    stderr_section = message.split("stderr: ", 1)[1]
+    assert len(stderr_section.splitlines()) <= STDERR_TAIL_LINES
+
+
+def test_pipeline_error_message_handles_empty_stderr(source_dir: Path) -> None:
+    """A non-zero exit with empty stderr still produces a readable message."""
+
+    def _fake_run(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args=args[0] if args else [], returncode=1, stdout="", stderr=""
+        )
+
+    with patch("fortriage.pipeline.subprocess.run", side_effect=_fake_run):
+        with pytest.raises(PipelineError) as exc_info:
+            run_pipeline(source_dir)
+
+    assert "(no output)" in str(exc_info.value)
+
+
+# ── Generic exception safety net around subprocess.run (Group 6b) ──────────
+
+
+def test_subprocess_launch_failure_is_wrapped_as_pipeline_error(
+    source_dir: Path,
+) -> None:
+    """An unexpected system-level failure launching the subprocess (e.g.
+    the executable not found in PATH) is wrapped as a `PipelineError`
+    instead of propagating as a raw exception/traceback.
+    """
+    with patch(
+        "fortriage.pipeline.subprocess.run",
+        side_effect=FileNotFoundError("[WinError 2] The system cannot find the file"),
+    ):
+        with pytest.raises(PipelineError) as exc_info:
+            run_pipeline(source_dir)
+
+    message = str(exc_info.value)
+    assert "Could not start the forti4d analysis process" in message
+
+
+def test_subprocess_launch_failure_preserves_original_exception_chain(
+    source_dir: Path,
+) -> None:
+    """The wrapped `PipelineError` preserves the original exception via
+    `raise ... from exc`, for debuggability without leaking it to the user.
+    """
+    original = OSError("some unexpected system failure")
+
+    with patch("fortriage.pipeline.subprocess.run", side_effect=original):
+        with pytest.raises(PipelineError) as exc_info:
+            run_pipeline(source_dir)
+
+    assert exc_info.value.__cause__ is original

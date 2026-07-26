@@ -42,6 +42,7 @@ def main() -> None:
     _render_sidebar_nav(pipeline_result is None)
     if pipeline_result is not None:
         _render_last_run_summary(pipeline_result)
+    _render_sidebar_footer()
 
     _dispatch_current_view()
 
@@ -132,6 +133,7 @@ def _render_last_run_summary(pipeline_result: PipelineResult) -> None:
     timestamp = completed_at.strftime("%Y-%m-%d %H:%M:%S") if completed_at else "—"
 
     with st.sidebar:
+        st.divider()
         st.caption("LAST RUN")
         st.write(f"{file_count} files · {unit_count} units")
         st.caption(timestamp)
@@ -139,6 +141,24 @@ def _render_last_run_summary(pipeline_result: PipelineResult) -> None:
         if st.button("New Analysis", key="new_analysis", use_container_width=True):
             state.reset_session_state()
             st.rerun()
+
+
+def _render_sidebar_footer() -> None:
+    """Render the sidebar attribution block: developer, tooling, and links.
+
+    Always rendered, regardless of ``pipeline_result`` state — separated
+    from the nav buttons above it by a divider so it reads as a distinct,
+    persistent footer rather than another nav entry.
+    """
+    with st.sidebar:
+        st.divider()
+        st.caption("Developer: Adolfo J. Cardozo S. (acardozos@acscicomp.com)")
+        st.caption("Created with: Kiro")
+        st.caption("Built on Forti4D, an open-source Fortran audit tool.")
+        st.caption(
+            "[ForTriage repo](https://github.com/acdeveloper-sci/fortriage) · "
+            "[Forti4D repo](https://github.com/acdeveloper-sci/forti4d)"
+        )
 
 
 if __name__ == "__main__":

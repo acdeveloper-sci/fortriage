@@ -17,6 +17,7 @@ from fortriage.components.badges import (
     render_chip_list,
     render_reachability_badge,
     render_tier_badge,
+    render_tier_legend,
 )
 from fortriage.components.metric_bar import render_metric_bar
 
@@ -29,6 +30,7 @@ def render() -> None:
 
     st.title("Drill-down")
     st.caption("Consolidated report detail for a single unit.")
+    render_tier_legend()
 
     consolidated = st.session_state.pipeline_result.consolidated
     options = _build_unit_options(consolidated)

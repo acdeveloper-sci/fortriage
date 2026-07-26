@@ -82,6 +82,12 @@ def test_charts_always_receive_full_unfiltered_dataframe(
 
     with (
         patch("fortriage.views.overview.st") as mock_st,
+        # `render_tier_legend` calls the real `st.popover` (imported directly
+        # into `overview.py`'s namespace, not patched by `mock_st` above,
+        # which only stands in for `fortriage.views.overview.st`). It is
+        # unrelated to the data-independence property under test here, so
+        # it is mocked out to keep this test focused and fast.
+        patch("fortriage.views.overview.render_tier_legend"),
         patch(
             "fortriage.views.overview.tier_distribution_chart",
             return_value=MagicMock(),

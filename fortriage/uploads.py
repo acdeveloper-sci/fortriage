@@ -194,6 +194,17 @@ def compute_zip_identity(zip_file) -> tuple[str, int] | None:
     return (zip_file.name, zip_file.size)
 
 
+def compute_total_staged_size(staged_files: list[StagedFile]) -> int:
+    """Return the combined byte size of every staged file.
+
+    :param staged_files: The merged, deduplicated list of staged files
+        (e.g. the return value of :func:`merge_upload_sources`).
+    :return: Sum of ``len(sf.data)`` across *staged_files*; ``0`` for an
+        empty list.
+    """
+    return sum(len(sf.data) for sf in staged_files)
+
+
 def find_duplicate_direct_filenames(direct_files: list) -> list[str]:
     """Return names rejected for repeating within the direct-upload mechanism.
 

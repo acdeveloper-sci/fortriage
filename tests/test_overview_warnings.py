@@ -16,9 +16,11 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+from fortriage.config import LARGE_CORPUS_WARNING_THRESHOLD_MB
 from fortriage.uploads import StagedFile
 from fortriage.views.overview import (
     _render_duplicate_basename_warning,
+    _render_large_corpus_warning,
     _render_oversized_entries_warning,
     _render_rejected_direct_duplicates_warning,
 )
@@ -150,5 +152,42 @@ def test_rejected_direct_duplicates_warning_not_shown_when_none_rejected() -> No
         patch("fortriage.views.overview.st") as mock_st,
     ):
         _render_rejected_direct_duplicates_warning(direct_files=["fake"])
+
+    mock_st.warning.assert_not_called()
+
+
+# ── Large-corpus warning (Group 2) ──────────────────────────────────────────
+
+
+def test_large_corpus_warning_shown_when_over_threshold() -> None:
+    """A generic warning is shown when the staged corpus exceeds the threshold."""
+    over_threshold_bytes = LARGE_CORPUS_WARNING_THRESHOLD_MB * 1024 * 1024 + 1
+    staged_files = [StagedFile(name="big.f90", data=b"x" * over_threshold_bytes)]
+
+    with patch("fortriage.views.overview.st") as mock_st:
+        _render_large_corpus_warning(staged_files)
+
+    mock_st.warning.assert_called_once()
+    (message,), _ = mock_st.warning.call_args
+    # Message is generic on purpose: no specific MB figure or dataset name.
+    assert "Large corpus detected" in message
+    assert str(LARGE_CORPUS_WARNING_THRESHOLD_MB) not in message
+
+
+def test_large_corpus_warning_not_shown_at_or_under_threshold() -> None:
+    """No warning is rendered when the staged corpus is at or under the threshold."""
+    at_threshold_bytes = LARGE_CORPUS_WARNING_THRESHOLD_MB * 1024 * 1024
+    staged_files = [StagedFile(name="ok.f90", data=b"x" * at_threshold_bytes)]
+
+    with patch("fortriage.views.overview.st") as mock_st:
+        _render_large_corpus_warning(staged_files)
+
+    mock_st.warning.assert_not_called()
+
+
+def test_large_corpus_warning_not_shown_for_empty_list() -> None:
+    """No warning is rendered when no files are staged at all."""
+    with patch("fortriage.views.overview.st") as mock_st:
+        _render_large_corpus_warning([])
 
     mock_st.warning.assert_not_called()
