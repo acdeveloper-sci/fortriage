@@ -115,10 +115,18 @@ def _render_tab_control() -> None:
     # otherwise requires the user to click twice for a tab switch to take
     # effect — see the identical fix and rationale in
     # `views/overview.py::_render_filter_widgets`.
+    #
+    # `required=True` is essential here: `st.segmented_control`'s default
+    # (`required=False`) treats a click on the *already-selected* segment
+    # as a deselect, returning `None` — which crashed this lookup with
+    # `KeyError: None`. A "no tab selected" state makes no sense for this
+    # control (some report must always be showing), so re-clicking the
+    # active tab must simply keep it selected instead of clearing it.
     selected_label = st.segmented_control(
         "View",
         options=list(_TAB_OPTIONS.keys()),
         default=current_label,
+        required=True,
         key="report_explorer_segmented_control",
     )
 

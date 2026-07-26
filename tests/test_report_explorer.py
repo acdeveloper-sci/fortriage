@@ -13,6 +13,7 @@ Strategy rows are rendered in file order, never grouped or sorted by
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
@@ -24,6 +25,7 @@ from fortriage.views.report_explorer import (
     _render_clones_table,
     _render_common_coupling_table,
     _render_migration_strategy_table,
+    _render_tab_control,
 )
 
 # ── Column count/exactness tests ─────────────────────────────────────────────
@@ -134,3 +136,47 @@ def test_migration_strategy_table_preserves_file_order() -> None:
     passed_df = mock_st.dataframe.call_args[0][0]
 
     assert list(passed_df["Unit"]) == row_order
+
+
+# ── Re-clicking the already-selected tab (bug fix) ──────────────────────────
+#
+# `st.segmented_control`'s default (`required=False`) treats a click on the
+# already-selected segment as a deselect, returning `None` — which crashed
+# `_TAB_OPTIONS[selected_label]` with `KeyError: None`. `required=True` must
+# be passed so the widget never returns `None` for a single-select control
+# that always needs an active tab.
+
+
+def test_tab_control_passes_required_true_to_segmented_control() -> None:
+    """`_render_tab_control` wires `required=True` into `segmented_control`,
+    so clicking the already-selected segment cannot return `None`.
+    """
+    fake_state = SimpleNamespace(report_explorer_tab="migration_strategy")
+
+    with patch("fortriage.views.report_explorer.st") as mock_st:
+        mock_st.session_state = fake_state
+        mock_st.segmented_control.return_value = "Migration Strategy"
+
+        _render_tab_control()
+
+    _, kwargs = mock_st.segmented_control.call_args
+    assert kwargs.get("required") is True
+
+
+def test_tab_control_does_not_crash_when_reselecting_active_tab() -> None:
+    """Simulates re-clicking the already-active tab: with `required=True`,
+    Streamlit's real widget would keep returning the same label (never
+    `None`), so this must not raise `KeyError`.
+    """
+    fake_state = SimpleNamespace(report_explorer_tab="common_coupling")
+
+    with patch("fortriage.views.report_explorer.st") as mock_st:
+        mock_st.session_state = fake_state
+        # With `required=True`, the widget keeps returning the currently
+        # active label instead of `None` when that same segment is clicked
+        # again.
+        mock_st.segmented_control.return_value = "Common Coupling"
+
+        _render_tab_control()
+
+    assert fake_state.report_explorer_tab == "common_coupling"
