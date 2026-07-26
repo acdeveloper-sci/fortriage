@@ -132,3 +132,68 @@ def test_open_full_drilldown_selects_the_intended_unit(
 
     assert fake_state.selected_unit == (file, unit)
     assert fake_state.current_view == "drilldown"
+
+
+# ── "Close" button bug fix ───────────────────────────────────────────────────
+#
+# `st.dataframe(..., on_select="rerun")` persists its row selection across
+# reruns until the widget itself is recreated under a new key. Without
+# bumping `state.overview_table_reset_token` on "Close", the rerun it
+# triggers re-renders the Overview table with the same row still selected,
+# which immediately reopens this same dialog — making "Close" appear to do
+# nothing.
+
+
+def test_close_button_bumps_overview_table_reset_token_and_reruns() -> None:
+    """Clicking "Close" increments `overview_table_reset_token` and reruns.
+
+    This forces `views/overview.py::_render_table` to recreate the
+    `st.dataframe` widget under a new `key=`, clearing its persisted row
+    selection so the modal does not immediately reopen.
+    """
+    fake_result = MagicMock(name="PipelineResult")
+    fake_result.prioritization = _PRIORITIZATION_FIXTURE
+    fake_state = _FakeSessionState(
+        pipeline_result=fake_result,
+        overview_table_reset_token=0,
+    )
+
+    with patch("fortriage.components.unit_modal.st") as mock_st:
+        mock_st.session_state = fake_state
+        mock_st.columns.side_effect = _make_columns
+        # First button call is "Close" -> return True to simulate the click.
+        mock_st.button.side_effect = [True, False]
+
+        open_unit_modal("a.f90", "sub_a")
+
+    assert fake_state.overview_table_reset_token == 1
+    mock_st.rerun.assert_called_once()
+
+
+def test_open_full_drilldown_does_not_touch_reset_token() -> None:
+    """Clicking "Open full drill-down ->" leaves the reset token untouched.
+
+    Only "Close" needs to clear the table's persisted selection — the
+    drill-down handoff navigates away from Overview entirely.
+    """
+    fake_result = MagicMock(name="PipelineResult")
+    fake_result.prioritization = _PRIORITIZATION_FIXTURE
+    fake_state = _FakeSessionState(
+        pipeline_result=fake_result,
+        overview_table_reset_token=0,
+        selected_unit=None,
+        current_view="overview",
+    )
+
+    with patch("fortriage.components.unit_modal.st") as mock_st:
+        mock_st.session_state = fake_state
+        mock_st.columns.side_effect = _make_columns
+        # First button call is "Close" -> False; second is "Open full
+        # drill-down ->" -> True.
+        mock_st.button.side_effect = [False, True]
+
+        open_unit_modal("a.f90", "sub_a")
+
+    assert fake_state.overview_table_reset_token == 0
+    assert fake_state.selected_unit == ("a.f90", "sub_a")
+    assert fake_state.current_view == "drilldown"

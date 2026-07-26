@@ -37,6 +37,9 @@ def _defaults() -> dict[str, Any]:
         "last_run_completed_at": None,
         "run_id": None,
         "modal_unit": None,
+        "overview_table_reset_token": 0,
+        "uploader_reset_token": 0,
+        "last_zip_identity": None,
     }
 
 

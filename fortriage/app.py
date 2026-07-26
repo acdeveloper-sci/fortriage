@@ -59,6 +59,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
     """
     with st.sidebar:
         st.title("ForTriage")
+        st.caption("FORTRAN LEGACY TRIAGE")
 
         if st.button(
             "Overview",

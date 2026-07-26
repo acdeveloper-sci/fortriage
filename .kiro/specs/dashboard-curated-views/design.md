@@ -46,7 +46,6 @@ fortriage/
     ├── charts.py             (Altair chart builders)
     ├── metric_bar.py          (label + progress bar + value)
     ├── badges.py              (tier / reachability badges, chip lists)
-    ├── folder_picker.py       (directory-selection custom component)
     └── unit_modal.py          (Overview row-click drill-in dialog)
 ```
 
@@ -75,7 +74,6 @@ graph TD
         CH[charts.py]
         MB[metric_bar.py]
         BD[badges.py]
-        FP[folder_picker.py]
         UM[unit_modal.py]
     end
     APP[app.py<br/>router + sidebar nav]
@@ -99,7 +97,6 @@ graph TD
     DD --> BD
     RE --> BD
 
-    UP --> FP
     OV -->|run_pipeline source_dir| PIPE
     PIPE --> F4D
     PIPE --> CFG
@@ -236,10 +233,13 @@ def _render_table(prioritization: pd.DataFrame) -> None: ...
 
 **Responsibilities**:
 - Empty state: renders the existing multi-file `st.file_uploader` (mechanism
-  a — untouched, imported/called as-is from the existing widget code), a new
-  `.zip` `st.file_uploader`, and `components.folder_picker.render()` for
-  mechanism (c). Merges all three via `uploads.merge_upload_sources()` into a
-  chip list, then the "Run analysis" button.
+  a — untouched, imported/called as-is from the existing widget code) and a
+  `.zip` `st.file_uploader` (mechanism b). A third mechanism (a
+  folder-picker custom component) was evaluated and dropped from scope —
+  `st.components.v1.html` has no return-value bridge back to Python, and
+  the `.zip` mechanism already covers the same use case. Merges the 2
+  sources via `uploads.merge_upload_sources()` into a chip list, then the
+  "Run analysis" button.
 - "Run analysis" button: while `state.analysis_in_progress` is `True`, the
   button is rendered `disabled=True` and the invocation of `run_pipeline`
   is additionally wrapped in `st.spinner("Running analysis...")`, so a
@@ -355,11 +355,14 @@ def reset_session_state() -> None:
 | `current_view` | `str` | `"overview"` | `app.py` nav, unit modal | `app.py` dispatch |
 | `selected_unit` | `tuple[str, str] \| None` | `None` | unit modal handoff | Drilldown selector |
 | `overview_filters` | `dict` | `{"search": "", "type": "ALL", "tier": "ALL"}` | Overview filter widgets | Overview table |
-| `excluded_filenames` | `set[str]` | `set()` | staged-file chip "×" | `uploads.merge_upload_sources` |
+| `excluded_filenames` | `set[str]` | `set()` | zip-sourced staged-file chip "×" | `uploads.merge_upload_sources` |
 | `report_explorer_tab` | `str` | `"migration_strategy"` | Report Explorer segmented control | Report Explorer |
 | `last_run_completed_at` | `datetime \| None` | `None` | Overview (run analysis) | `app.py` sidebar last-run info |
 | `run_id` | `str \| None` | `None` | Overview (run analysis) | Overview results header |
 | `modal_unit` | `tuple[str, str] \| None` | `None` | table row selection | `unit_modal.py` |
+| `overview_table_reset_token` | `int` | `0` | `unit_modal.py` "Close" button | Overview table `key=` (forces a fresh, selection-less table widget on close, since `st.dataframe` row selection otherwise persists across reruns) |
+| `uploader_reset_token` | `int` | `0` | Overview "Limpiar todo" button | Both Overview `file_uploader` `key=`s (forces fresh, empty uploader widgets on an explicit full reset, since neither uploader supports removing a single file from its own state) |
+| `last_zip_identity` | `tuple[str, int] \| None` | `None` | Overview (per render, via `uploads.compute_zip_identity`) | Overview (detects the uploaded zip changing — removed, replaced, or re-uploaded — to clear `excluded_filenames`, which is now dedicated solely to zip-sourced chips) |
 
 `current_view` is the single router key: `app.py` reads it once per rerun to
 decide which `views/*.render()` to call. Because Streamlit persists
@@ -375,7 +378,7 @@ storage layer.
 @dataclass(frozen=True)
 class StagedFile:
     """Duck-type compatible with Streamlit's UploadedFile (.name, .getbuffer())
-    so _execute_analysis() can treat all 3 upload mechanisms uniformly."""
+    so _execute_analysis() can treat both upload mechanisms uniformly."""
     name: str
     data: bytes
 
@@ -391,33 +394,24 @@ def extract_zip_entries(zip_file) -> list[StagedFile]:
 def merge_upload_sources(
     direct_files: list,
     zip_file,
-    folder_files: list[StagedFile],
     excluded_filenames: set[str],
 ) -> list[StagedFile]:
-    """Merge all 3 sources by filename. First-registered occurrence of a
-    filename wins; later duplicates from other mechanisms are silently
-    dropped. Entries in excluded_filenames are removed (chip '×')."""
+    """Merge the 2 sources by filename. Direct files win over zip entries
+    sharing the same name. `excluded_filenames` — populated only by
+    zip-sourced chips' "×", per the UX plan that direct-mechanism chips
+    have no removal control of their own — is removed from the result
+    regardless of source."""
 ```
 
-### `components/folder_picker.py` (new)
-
-**Purpose**: Mechanism (c), full folder selection.
-
-Streamlit's `st.file_uploader` has no directory-picker mode. This component
-wraps a native `<input type="file" webkitdirectory multiple>` inside
-`st.components.v1.html`, using the standard unidirectional
-`Streamlit.setComponentValue()` bridge to send back a list of
-`{name, data_base64}` records, decoded into `StagedFile` on the Python side.
-No third-party package needed — built entirely on `streamlit.components.v1`,
-already part of Streamlit.
-
-```python
-def render() -> list[StagedFile]:
-    """Render the folder-picker control; return the currently selected
-    files (already filtered client-side is NOT trusted — Python re-validates
-    extension + size, since this path bypasses the native file_uploader
-    cap)."""
-```
+> **`components/folder_picker.py` — evaluated, dropped from scope.** A third
+> upload mechanism (full folder selection, wrapping a native
+> `<input type="file" webkitdirectory multiple>` inside
+> `st.components.v1.html`) was designed and implemented earlier in this
+> spec, then removed: `st.components.v1.html` has no return-value bridge
+> back to Python — that requires `st.components.v1.declare_component` with
+> a compiled JS/TS frontend build, which was judged not worth the added
+> toolchain for this project. The `.zip` mechanism already covers the same
+> "upload a whole folder" use case without that limitation.
 
 ### `components/charts.py` (new)
 
@@ -618,7 +612,6 @@ called out in scope:
 def merge_upload_sources(
     direct_files: list,
     zip_file,
-    folder_files: list[StagedFile],
     excluded_filenames: set[str],
 ) -> list[StagedFile]:
     staged: dict[str, StagedFile] = {}
@@ -632,26 +625,22 @@ def merge_upload_sources(
             if sf.name not in staged:
                 staged[sf.name] = sf
 
-    for sf in folder_files or []:
-        if sf.name not in staged:
-            staged[sf.name] = sf
-
     return [sf for name, sf in staged.items() if name not in excluded_filenames]
 ```
 
 **Preconditions:**
 - `direct_files` is whatever `st.file_uploader(accept_multiple_files=True)`
   returns (`list[UploadedFile]` or `None`).
-- `folder_files` already passed through `folder_picker`'s own extension/size
-  validation (defense in depth; this function does not re-validate).
 
 **Postconditions:**
 - No two entries in the returned list share a `name` (first-registered
-  mechanism wins: direct files, then zip, then folder).
+  mechanism wins: direct files, then zip).
 - Every `name` in `excluded_filenames` is absent from the result, regardless
-  of which mechanism it came from.
-- Order of mechanisms checked (direct → zip → folder) is the *only* tie-break
-  rule; nothing else determines which duplicate survives.
+  of which mechanism it came from. In practice this set is populated only
+  by zip-sourced chips' "×" — direct-mechanism chips have no removal
+  control of their own (see the UX plan in `views/overview.py`).
+- Order of mechanisms checked (direct → zip) is the *only* tie-break rule;
+  nothing else determines which duplicate survives.
 
 **Loop invariants:** at the start of each loop iteration, `staged` contains
 no duplicate keys (trivially true since it's a `dict`) and every value

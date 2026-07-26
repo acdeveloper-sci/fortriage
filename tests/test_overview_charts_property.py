@@ -77,6 +77,7 @@ def test_charts_always_receive_full_unfiltered_dataframe(
             "type": type_filter,
             "tier": tier_filter,
         },
+        overview_table_reset_token=0,
     )
 
     with (

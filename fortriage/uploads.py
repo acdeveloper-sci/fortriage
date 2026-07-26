@@ -172,6 +172,68 @@ def find_oversized_zip_entries(zip_file) -> list[str]:
     return oversized
 
 
+def compute_zip_identity(zip_file) -> tuple[str, int] | None:
+    """Return a lightweight identity signature for the current zip upload.
+
+    Used to detect when the uploaded zip has changed (removed, replaced,
+    or re-uploaded after removal) so that ``excluded_filenames`` — now
+    dedicated solely to zip-sourced chips, since direct-mechanism chips no
+    longer expose a removal control here — can be cleared when it no
+    longer refers to entries from the *current* zip.
+
+    :param zip_file: The currently uploaded zip file object (exposes
+        ``.name`` and ``.size``, matching Streamlit's ``UploadedFile``), or
+        ``None`` if no zip is uploaded.
+    :return: A ``(name, size)`` tuple identifying the zip, or ``None`` when
+        ``zip_file`` is ``None``. Not a cryptographic identity — a practical
+        signature sufficient to detect "the user picked a different file",
+        consistent with this module's existing pragmatic validation style.
+    """
+    if zip_file is None:
+        return None
+    return (zip_file.name, zip_file.size)
+
+
+def find_duplicate_direct_filenames(direct_files: list) -> list[str]:
+    """Return names rejected for repeating within the direct-upload mechanism.
+
+    Unlike zip entries, files selected through the direct multi-file
+    uploader carry no source path (``webkitRelativePath`` is only
+    populated by a ``webkitdirectory`` picker, not by a normal multi-file
+    selection — there is no folder-selection mechanism in this app to
+    populate it either way). So two direct files sharing a basename cannot
+    be told apart by path the way zip entries can; the earliest-selected
+    one is kept and every later one with the same name is rejected.
+    :func:`merge_upload_sources` already implements the "first wins"
+    behavior structurally (a dict keyed by name), but does so silently —
+    this function names which direct-mechanism files were rejected so a
+    caller can surface an explicit warning instead.
+
+    Parameters
+    ----------
+    direct_files:
+        Whatever ``st.file_uploader(accept_multiple_files=True)`` returns
+        (``list[UploadedFile]`` or ``None``).
+
+    Returns
+    -------
+    list[str]
+        Names of direct files rejected because an earlier direct file
+        already claimed that same name. Does not consider zip entries —
+        those are keyed by their full relative path and cannot collide
+        with a direct file's plain basename in a way that would cause a
+        silent loss.
+    """
+    seen: set[str] = set()
+    rejected: list[str] = []
+    for uf in direct_files or []:
+        if uf.name in seen:
+            rejected.append(uf.name)
+        else:
+            seen.add(uf.name)
+    return rejected
+
+
 def merge_upload_sources(
     direct_files: list,
     zip_file,
@@ -201,7 +263,11 @@ def merge_upload_sources(
     Postconditions
     ---------------
     - No two entries in the returned list share a ``name`` (first-registered
-      mechanism wins: direct files, then zip).
+      mechanism wins: direct files, then zip; within direct files, the
+      earliest-selected file wins over a later one with the same name —
+      see :func:`find_duplicate_direct_filenames` to detect and warn about
+      this specific case, since direct files carry no path to distinguish
+      them by).
     - Every ``name`` in ``excluded_filenames`` is absent from the result,
       regardless of which mechanism it came from.
     - Order of mechanisms checked (direct -> zip) is the *only* tie-break

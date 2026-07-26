@@ -64,6 +64,10 @@ _arbitrary_run_id = st.one_of(st.none(), st.text(min_size=1, max_size=20))
 _arbitrary_modal_unit = st.one_of(
     st.none(), st.tuples(st.text(min_size=1), st.text(min_size=1))
 )
+_arbitrary_reset_token = st.integers(min_value=0, max_value=1000)
+_arbitrary_zip_identity = st.one_of(
+    st.none(), st.tuples(st.text(min_size=1, max_size=30), st.integers(min_value=0))
+)
 
 _arbitrary_session_state = st.fixed_dictionaries(
     {
@@ -77,6 +81,9 @@ _arbitrary_session_state = st.fixed_dictionaries(
         "last_run_completed_at": st.one_of(st.none(), st.just("2025-01-01 12:00:00")),
         "run_id": _arbitrary_run_id,
         "modal_unit": _arbitrary_modal_unit,
+        "overview_table_reset_token": _arbitrary_reset_token,
+        "uploader_reset_token": _arbitrary_reset_token,
+        "last_zip_identity": _arbitrary_zip_identity,
     }
 )
 
@@ -165,6 +172,9 @@ def test_init_does_not_overwrite_existing_values() -> None:
         "last_run_completed_at": "2025-06-15 10:30:00",
         "run_id": "run_0042",
         "modal_unit": ("utils.f90", "HELPER"),
+        "overview_table_reset_token": 7,
+        "uploader_reset_token": 3,
+        "last_zip_identity": ("corpus.zip", 4096),
     }
     fake_session = dict(custom_values)
 

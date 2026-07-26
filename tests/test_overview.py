@@ -33,9 +33,26 @@ def _fake_session_state(**overrides) -> SimpleNamespace:
         "last_run_completed_at": None,
         "run_id": None,
         "excluded_filenames": set(),
+        "uploader_reset_token": 0,
+        "overview_table_reset_token": 0,
+        "last_zip_identity": None,
     }
     base.update(overrides)
     return SimpleNamespace(**base)
+
+
+def _button_side_effect_for(clicked_label: str):
+    """Build an ``st.button`` side effect that reports a click for exactly
+    one label, mirroring real Streamlit semantics where only the button the
+    user actually clicked returns ``True``. Avoids the "Limpiar todo" button
+    (rendered before the upload widgets in ``_render_empty``) being reported
+    as clicked whenever a test only cares about a different button.
+    """
+
+    def _side_effect(label: str, **_kwargs) -> bool:
+        return label == clicked_label
+
+    return _side_effect
 
 
 # ── Success path ────────────────────────────────────────────────────────────
@@ -186,17 +203,21 @@ def test_render_empty_disables_run_button_while_analysis_in_progress() -> None:
     ):
         mock_st.session_state = fake_state
         mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
         mock_uploads.merge_upload_sources.return_value = []
         mock_uploads.find_oversized_zip_entries.return_value = []
-        # Even if st.button is mocked to report a "click" while disabled,
-        # _run_analysis must not be invoked a second time in a real click
-        # scenario — but here we assert the wiring itself is correct.
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        # No button click at all here — "Limpiar todo" must not fire either.
         mock_st.button.return_value = False
 
         _render_empty()
 
-    _, kwargs = mock_st.button.call_args
-    assert kwargs.get("disabled") is True
+    run_analysis_calls = [
+        call for call in mock_st.button.call_args_list if call.args[0] == "Run analysis"
+    ]
+    assert len(run_analysis_calls) == 1
+    assert run_analysis_calls[0].kwargs.get("disabled") is True
     mock_run_pipeline.assert_not_called()
 
 
@@ -216,12 +237,272 @@ def test_render_empty_enables_run_button_when_no_analysis_in_progress() -> None:
     ):
         mock_st.session_state = fake_state
         mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
         mock_uploads.merge_upload_sources.return_value = []
         mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
         mock_st.button.return_value = False
 
         _render_empty()
 
-    _, kwargs = mock_st.button.call_args
-    assert kwargs.get("disabled") is False
+    run_analysis_calls = [
+        call for call in mock_st.button.call_args_list if call.args[0] == "Run analysis"
+    ]
+    assert len(run_analysis_calls) == 1
+    assert run_analysis_calls[0].kwargs.get("disabled") is False
     mock_run_pipeline.assert_not_called()
+
+
+# ── No-files-staged error message (bug fix #4) ──────────────────────────────
+
+
+def test_render_empty_shows_no_files_error_and_skips_run_when_nothing_staged() -> None:
+    """Clicking "Run analysis" with nothing staged shows a clear error and
+    never invokes ``run_pipeline`` at all — instead of letting the pipeline
+    run against an empty directory and surface Forti4D's raw
+    ``FileNotFoundError`` technical message.
+
+    Validates: Requirement 4 (error messaging quality, empty-corpus case).
+    """
+    fake_state = _fake_session_state(analysis_in_progress=False)
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+        patch("fortriage.views.overview.run_pipeline") as mock_run_pipeline,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        mock_st.button.side_effect = _button_side_effect_for("Run analysis")
+
+        _render_empty()
+
+    mock_run_pipeline.assert_not_called()
+    mock_st.error.assert_called_once()
+    (message,), _ = mock_st.error.call_args
+    assert "report_prioritization.csv" not in message
+    assert "No se ha cargado ningún archivo" in message
+
+
+def test_render_empty_runs_analysis_when_files_are_staged() -> None:
+    """Clicking "Run analysis" with staged files proceeds normally (no
+    regression from the new empty-corpus guard).
+    """
+    fake_state = _fake_session_state(analysis_in_progress=False)
+    staged = [StagedFile(name="main.f90", data=b"program main\nend\n")]
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+        patch(
+            "fortriage.views.overview.run_pipeline", return_value=MagicMock()
+        ) as mock_run_pipeline,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = staged
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        # Only "Run analysis" reports a click; the chip for `main.f90` (a
+        # direct-mechanism file, no "/") renders with no "×" at all now, and
+        # "Limpiar todo" is not clicked either.
+        mock_st.button.side_effect = _button_side_effect_for("Run analysis")
+
+        _render_empty()
+
+    mock_run_pipeline.assert_called_once()
+    mock_st.error.assert_not_called()
+
+
+# ── Direct-mechanism chips have no "×" (UX plan) ────────────────────────────
+
+
+def test_render_empty_direct_chip_has_no_remove_button() -> None:
+    """A staged file with no "/" in its name (direct mechanism) renders
+    without a "×" — removal for that mechanism is via the native uploader's
+    own control instead.
+    """
+    fake_state = _fake_session_state(analysis_in_progress=False)
+    staged = [StagedFile(name="main.f90", data=b"program main\nend\n")]
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+        patch("fortriage.views.overview.run_pipeline"),
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        chip_col, remove_col = MagicMock(), MagicMock()
+        mock_st.columns.return_value = [chip_col, remove_col]
+        mock_uploads.merge_upload_sources.return_value = staged
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        mock_st.button.return_value = False
+
+        _render_empty()
+
+    remove_col.button.assert_not_called()
+    remove_col.write.assert_called_with("")
+
+
+def test_render_empty_zip_chip_has_remove_button() -> None:
+    """A staged file with a "/" in its name (zip mechanism) still renders
+    a removable "×", which adds it to `excluded_filenames`.
+    """
+    fake_state = _fake_session_state(analysis_in_progress=False)
+    staged = [StagedFile(name="modulo_a/calc.f90", data=b"code")]
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+        patch("fortriage.views.overview.run_pipeline"),
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        chip_col, remove_col = MagicMock(), MagicMock()
+        remove_col.button.return_value = True
+        mock_st.columns.return_value = [chip_col, remove_col]
+        mock_uploads.merge_upload_sources.return_value = staged
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        mock_st.button.return_value = False
+
+        _render_empty()
+
+    assert "modulo_a/calc.f90" in fake_state.excluded_filenames
+    mock_st.rerun.assert_called()
+
+
+# ── "Limpiar todo" button (UX plan) ─────────────────────────────────────────
+
+
+def test_clear_all_button_resets_uploader_token_and_exclusions() -> None:
+    """Clicking "Limpiar todo" bumps the uploader reset token and clears
+    `excluded_filenames`/`last_zip_identity`, then reruns.
+    """
+    fake_state = _fake_session_state(
+        uploader_reset_token=2,
+        excluded_filenames={"modulo_a/calc.f90"},
+        last_zip_identity=("corpus.zip", 100),
+    )
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        mock_st.button.side_effect = _button_side_effect_for("🗑️ Limpiar todo")
+
+        _render_empty()
+
+    assert fake_state.uploader_reset_token == 3
+    assert fake_state.excluded_filenames == set()
+    assert fake_state.last_zip_identity is None
+    mock_st.rerun.assert_called_once()
+
+
+def test_clear_all_button_not_clicked_leaves_state_untouched() -> None:
+    """When "Limpiar todo" is not clicked, no reset-related state changes."""
+    fake_state = _fake_session_state(
+        uploader_reset_token=2,
+        excluded_filenames={"modulo_a/calc.f90"},
+        last_zip_identity=("corpus.zip", 100),
+    )
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        # No zip currently uploaded, and identity matches (None == None) —
+        # `_sync_excluded_filenames_with_zip_identity` should not clear.
+        mock_uploads.compute_zip_identity.return_value = ("corpus.zip", 100)
+        mock_st.button.return_value = False
+
+        _render_empty()
+
+    assert fake_state.uploader_reset_token == 2
+    assert fake_state.excluded_filenames == {"modulo_a/calc.f90"}
+    assert fake_state.last_zip_identity == ("corpus.zip", 100)
+
+
+# ── Zip identity change clears excluded_filenames ───────────────────────────
+
+
+def test_zip_identity_change_clears_excluded_filenames() -> None:
+    """When the uploaded zip's identity differs from the last-seen one,
+    `excluded_filenames` is cleared (the zip was removed, replaced, or
+    re-uploaded after removal).
+    """
+    fake_state = _fake_session_state(
+        excluded_filenames={"stale/old.f90"},
+        last_zip_identity=("old.zip", 100),
+    )
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        # A different zip is now uploaded.
+        mock_uploads.compute_zip_identity.return_value = ("new.zip", 200)
+        mock_st.button.return_value = False
+
+        _render_empty()
+
+    assert fake_state.excluded_filenames == set()
+    assert fake_state.last_zip_identity == ("new.zip", 200)
+
+
+def test_zip_removed_clears_excluded_filenames() -> None:
+    """When the zip disappears entirely (removed via its native control),
+    `excluded_filenames` is cleared rather than persisting stale entries.
+    """
+    fake_state = _fake_session_state(
+        excluded_filenames={"stale/old.f90"},
+        last_zip_identity=("old.zip", 100),
+    )
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.uploads") as mock_uploads,
+    ):
+        mock_st.session_state = fake_state
+        mock_st.file_uploader.return_value = None
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
+        mock_uploads.merge_upload_sources.return_value = []
+        mock_uploads.find_oversized_zip_entries.return_value = []
+        mock_uploads.find_duplicate_direct_filenames.return_value = []
+        mock_uploads.compute_zip_identity.return_value = None
+        mock_st.button.return_value = False
+
+        _render_empty()
+
+    assert fake_state.excluded_filenames == set()
+    assert fake_state.last_zip_identity is None

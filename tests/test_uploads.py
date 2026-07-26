@@ -27,7 +27,9 @@ import zipfile
 from unittest.mock import patch
 
 from fortriage.uploads import (
+    compute_zip_identity,
     extract_zip_entries,
+    find_duplicate_direct_filenames,
     find_oversized_zip_entries,
     merge_upload_sources,
 )
@@ -300,3 +302,97 @@ def test_non_allowlisted_extension_excluded_without_raising() -> None:
 
     names = {sf.name for sf in result}
     assert names == {"ok.f90"}
+
+
+# ── Direct-mechanism basename collision (bug fix #8) ────────────────────────
+#
+# Direct multi-file selections carry no source path (webkitRelativePath is
+# only populated by a webkitdirectory picker, per MDN — not by a normal
+# multi-file selection), so a second direct file sharing a name with an
+# already-selected one cannot be distinguished or preserved. It must be
+# rejected explicitly (not silently dropped, and not compared against zip
+# entries, which are keyed by full relative path and cannot collide this way).
+
+
+def test_find_duplicate_direct_filenames_detects_repeat_within_direct_only() -> None:
+    """A second direct file repeating an earlier direct file's name is flagged."""
+    direct = [
+        _MockUploadedFile("calc.f90", b"FIRST"),
+        _MockUploadedFile("calc.f90", b"SECOND"),
+    ]
+
+    rejected = find_duplicate_direct_filenames(direct)
+
+    assert rejected == ["calc.f90"]
+
+
+def test_find_duplicate_direct_filenames_ignores_distinct_names() -> None:
+    """Distinct direct filenames are never flagged."""
+    direct = [
+        _MockUploadedFile("a.f90", b"A"),
+        _MockUploadedFile("b.f90", b"B"),
+    ]
+
+    assert find_duplicate_direct_filenames(direct) == []
+
+
+def test_find_duplicate_direct_filenames_returns_empty_for_none() -> None:
+    """`None` direct_files (nothing selected) reports no duplicates."""
+    assert find_duplicate_direct_filenames(None) == []
+
+
+def test_merge_upload_sources_keeps_earliest_direct_file_on_name_collision() -> None:
+    """The earliest-selected direct file wins; the later one is dropped from
+    the merged result (structurally, via the existing dict-based dedup) —
+    `find_duplicate_direct_filenames` is what names it for a UI warning.
+    """
+    direct = [
+        _MockUploadedFile("calc.f90", b"FIRST"),
+        _MockUploadedFile("calc.f90", b"SECOND"),
+    ]
+
+    result = merge_upload_sources(direct, None, set())
+
+    assert len(result) == 1
+    assert result[0].data == b"FIRST"
+
+
+# ── Zip identity signature (UX plan: excluded_filenames dedicated to zip) ──
+
+
+class _MockZipFile:
+    """Duck-type stand-in exposing `.name`/`.size`, matching `UploadedFile`."""
+
+    def __init__(self, name: str, size: int) -> None:
+        self.name = name
+        self.size = size
+
+
+def test_compute_zip_identity_returns_none_for_no_zip() -> None:
+    """`compute_zip_identity(None)` returns `None` (no zip uploaded)."""
+    assert compute_zip_identity(None) is None
+
+
+def test_compute_zip_identity_returns_name_and_size_tuple() -> None:
+    """A present zip's identity is its `(name, size)` pair."""
+    zip_file = _MockZipFile("corpus.zip", 4096)
+
+    assert compute_zip_identity(zip_file) == ("corpus.zip", 4096)
+
+
+def test_compute_zip_identity_differs_for_different_zips() -> None:
+    """Two zips with different names or sizes produce different identities."""
+    a = compute_zip_identity(_MockZipFile("corpus.zip", 4096))
+    b = compute_zip_identity(_MockZipFile("other.zip", 4096))
+    c = compute_zip_identity(_MockZipFile("corpus.zip", 8192))
+
+    assert a != b
+    assert a != c
+
+
+def test_compute_zip_identity_matches_for_same_zip() -> None:
+    """The same zip (same name and size) produces the same identity twice."""
+    first = compute_zip_identity(_MockZipFile("corpus.zip", 4096))
+    second = compute_zip_identity(_MockZipFile("corpus.zip", 4096))
+
+    assert first == second

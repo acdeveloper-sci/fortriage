@@ -27,6 +27,9 @@ def render() -> None:
         st.info("Run an analysis from the Overview tab to see unit drill-down details.")
         return
 
+    st.title("Drill-down")
+    st.caption("Consolidated report detail for a single unit.")
+
     consolidated = st.session_state.pipeline_result.consolidated
     options = _build_unit_options(consolidated)
 

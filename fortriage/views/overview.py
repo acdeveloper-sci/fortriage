@@ -54,15 +54,41 @@ def render() -> None:
 
 def _render_empty() -> None:
     """Render the upload mechanisms, staged-file chips, and Run analysis button."""
-    st.title("Overview")
-    st.caption("Upload Fortran source files to begin analysis.")
+    header_col, clear_col = st.columns([5, 1])
+    with header_col:
+        st.title("Overview")
+        st.caption("Upload Fortran source files to begin analysis.")
+    with clear_col:
+        st.write("")
+        if st.button(
+            "🗑️ Limpiar todo",
+            key="clear_all_uploads",
+            use_container_width=True,
+        ):
+            _reset_upload_area()
+            st.rerun()
 
+    # Both uploaders' `key=` includes `uploader_reset_token`. Streamlit's
+    # native file_uploader has no API to remove a single file from its own
+    # internal state (confirmed: `deserialize()` only reads back whatever
+    # the browser reports as the widget's *entire* current selection) — the
+    # only way to clear it is to recreate the widget under a new key. This
+    # keeps the upload area visually in sync with the staged-file list
+    # whenever "Limpiar todo" is used.
+    reset_token = st.session_state.uploader_reset_token
     direct_files = st.file_uploader(
         "Upload Fortran source files",
         type=[ext.lstrip(".") for ext in ALLOWED_EXTENSIONS],
         accept_multiple_files=True,
+        key=f"direct_uploader_{reset_token}",
     )
-    zip_file = st.file_uploader("Or upload a .zip archive", type=["zip"])
+    zip_file = st.file_uploader(
+        "Or upload a .zip archive",
+        type=["zip"],
+        key=f"zip_uploader_{reset_token}",
+    )
+
+    _sync_excluded_filenames_with_zip_identity(zip_file)
 
     staged_files = uploads.merge_upload_sources(
         direct_files,
@@ -70,12 +96,76 @@ def _render_empty() -> None:
         st.session_state.excluded_filenames,
     )
 
+    _render_rejected_direct_duplicates_warning(direct_files)
     _render_oversized_entries_warning(zip_file)
     _render_duplicate_basename_warning(staged_files)
     _render_staged_file_chips(staged_files)
 
     if st.button("Run analysis", disabled=st.session_state.analysis_in_progress):
-        _run_analysis(staged_files)
+        if not staged_files:
+            st.error("No se ha cargado ningún archivo para analizar.")
+        else:
+            _run_analysis(staged_files)
+
+
+def _reset_upload_area() -> None:
+    """Clear both uploaders and every upload-related exclusion/identity key.
+
+    Wired to the explicit "Limpiar todo" button — the deliberate, visible
+    counterpart to the removed per-chip resets: recreates both
+    `file_uploader` widgets empty (via the reset token, since neither
+    supports removing files from its own state) and clears
+    `excluded_filenames`/`last_zip_identity` so nothing stale carries over.
+    """
+    st.session_state.uploader_reset_token += 1
+    st.session_state.excluded_filenames = set()
+    st.session_state.last_zip_identity = None
+
+
+def _sync_excluded_filenames_with_zip_identity(zip_file) -> None:
+    """Clear `excluded_filenames` when the uploaded zip's identity changes.
+
+    `excluded_filenames` is now populated only by zip-sourced chips' "×"
+    (direct-mechanism chips no longer have one — see
+    `_render_staged_file_chips`). If the user removes the zip, replaces it
+    with a different one, or re-uploads it after removing it, any
+    exclusions from the *previous* zip no longer make sense to keep — they
+    would otherwise silently persist and could exclude a same-named file
+    in an unrelated future zip. Also clears when the zip disappears
+    (`zip_file is None`) after having previously been present.
+
+    :param zip_file: The currently uploaded zip file object, or ``None``.
+    """
+    current_identity = uploads.compute_zip_identity(zip_file)
+    if current_identity != st.session_state.last_zip_identity:
+        st.session_state.excluded_filenames = set()
+    st.session_state.last_zip_identity = current_identity
+
+
+def _render_rejected_direct_duplicates_warning(direct_files: list) -> None:
+    """Warn when a direct-mechanism file is rejected for repeating a name.
+
+    Direct multi-file selections carry no source path (unlike zip
+    entries), so a second file sharing a name with an already-selected
+    direct file cannot be distinguished or preserved — it is rejected
+    rather than silently dropped without explanation. The earliest
+    selection is kept.
+
+    :param direct_files: Whatever ``st.file_uploader(accept_multiple_files=True)``
+        returned for the direct mechanism.
+    """
+    rejected = uploads.find_duplicate_direct_filenames(direct_files)
+    if not rejected:
+        return
+
+    st.warning(
+        "Could not add "
+        + ", ".join(rejected)
+        + ": a file with that name was already selected directly, and "
+        "individually selected files carry no folder path to tell them "
+        "apart. The first one you added was kept; rename the file or use "
+        "the .zip mechanism to upload files with duplicate names."
+    )
 
 
 def _render_oversized_entries_warning(zip_file) -> None:
@@ -130,12 +220,33 @@ def _render_duplicate_basename_warning(staged_files: list) -> None:
     )
 
 
-def _render_staged_file_chips(staged_files: list) -> None:
-    """Render each staged file as a removable chip.
+def _is_zip_sourced(staged_file_name: str) -> bool:
+    """Return whether a staged file's name indicates it came from the zip.
 
-    Clicking a chip's "×" button adds its name to
+    Only `extract_zip_entries` preserves subfolder structure in the staged
+    name (e.g. ``"modulo_a/calc.f90"``) — direct-mechanism files never
+    contain a path separator, since the browser exposes only a plain
+    basename for individually selected files (no ``webkitRelativePath``
+    outside a ``webkitdirectory`` picker, which this app does not use).
+
+    :param staged_file_name: A :class:`fortriage.uploads.StagedFile`'s
+        ``.name``.
+    """
+    return "/" in staged_file_name
+
+
+def _render_staged_file_chips(staged_files: list) -> None:
+    """Render each staged file as a chip; zip-sourced chips are removable.
+
+    Direct-mechanism chips have no "×": the user removes those from the
+    direct uploader's own native control instead, which Streamlit already
+    keeps correctly in sync (unlike removing a *single* file from either
+    uploader's state via this app's own code, which has no supported API).
+    Clicking a zip-sourced chip's "×" adds its name to
     ``state.excluded_filenames`` and reruns so it drops out of the next
-    merge.
+    merge — this does not require resetting either uploader, since the
+    zip uploader's own control only ever shows the single zip file, never
+    its individual entries.
     """
     if not staged_files:
         return
@@ -143,9 +254,12 @@ def _render_staged_file_chips(staged_files: list) -> None:
     for staged_file in staged_files:
         chip_col, remove_col = st.columns([8, 1])
         chip_col.write(staged_file.name)
-        if remove_col.button("×", key=f"remove_{staged_file.name}"):
-            st.session_state.excluded_filenames.add(staged_file.name)
-            st.rerun()
+        if _is_zip_sourced(staged_file.name):
+            if remove_col.button("×", key=f"remove_{staged_file.name}"):
+                st.session_state.excluded_filenames.add(staged_file.name)
+                st.rerun()
+        else:
+            remove_col.write("")
 
 
 def _run_analysis(staged_files: list) -> None:
@@ -251,19 +365,36 @@ def _render_filter_widgets(prioritization: pd.DataFrame) -> tuple[str, str, str]
 
     search_col, type_col, tier_col = st.columns(3)
 
-    search = search_col.text_input("Search", value=filters["search"])
+    # Each widget below is given an explicit `key=`. Without one, Streamlit
+    # computes the widget's internal identity partly from its `value=`/
+    # `index=` argument (see `compute_and_register_element_id`); since that
+    # argument here is itself derived from `state.overview_filters` — which
+    # this same function rewrites at the end of every render — the widget's
+    # identity and the session-state write can race across reruns, requiring
+    # the user to repeat the interaction. An explicit `key=` makes Streamlit
+    # own the widget's value in `session_state[key]` directly, removing that
+    # circular value->identity dependency (the fix documented by Streamlit
+    # for this exact symptom: "Widget updating for every second input when
+    # using session state").
+    search = search_col.text_input(
+        "Search", value=filters["search"], key="overview_search"
+    )
 
     type_options = ["ALL", *sorted(prioritization["Type"].unique())]
     type_index = (
         type_options.index(filters["type"]) if filters["type"] in type_options else 0
     )
-    type_filter = type_col.selectbox("Type", options=type_options, index=type_index)
+    type_filter = type_col.selectbox(
+        "Type", options=type_options, index=type_index, key="overview_type_filter"
+    )
 
     tier_options = ["ALL", *TIER_ORDER]
     tier_index = (
         tier_options.index(filters["tier"]) if filters["tier"] in tier_options else 0
     )
-    tier_filter = tier_col.selectbox("Tier", options=tier_options, index=tier_index)
+    tier_filter = tier_col.selectbox(
+        "Tier", options=tier_options, index=tier_index, key="overview_tier_filter"
+    )
 
     st.session_state.overview_filters = {
         "search": search,
@@ -321,11 +452,17 @@ def _render_table(prioritization: pd.DataFrame) -> None:
 
     st.caption(f"Showing {len(filtered_df)} of {len(prioritization)}")
 
+    # `key=` includes `overview_table_reset_token` so `unit_modal.py`'s
+    # "Close" button can force a fresh, selection-less table widget by
+    # bumping the token — otherwise the table's row selection persists
+    # across reruns and immediately reopens the just-closed modal.
+    reset_token = st.session_state.overview_table_reset_token
     event = st.dataframe(
         filtered_df[TABLE_COLUMNS],
         use_container_width=True,
         on_select="rerun",
         selection_mode="single-row",
+        key=f"overview_table_{reset_token}",
     )
 
     _handle_row_selection(event, filtered_df)

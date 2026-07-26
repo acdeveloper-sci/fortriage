@@ -111,8 +111,15 @@ def _render_tab_control() -> None:
     """
     current_label = _resolve_current_label(st.session_state.report_explorer_tab)
 
+    # An explicit `key=` avoids the widget-identity/session-state race that
+    # otherwise requires the user to click twice for a tab switch to take
+    # effect — see the identical fix and rationale in
+    # `views/overview.py::_render_filter_widgets`.
     selected_label = st.segmented_control(
-        "View", options=list(_TAB_OPTIONS.keys()), default=current_label
+        "View",
+        options=list(_TAB_OPTIONS.keys()),
+        default=current_label,
+        key="report_explorer_segmented_control",
     )
 
     st.session_state.report_explorer_tab = _TAB_OPTIONS[selected_label]

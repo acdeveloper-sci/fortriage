@@ -20,6 +20,7 @@ from fortriage.uploads import StagedFile
 from fortriage.views.overview import (
     _render_duplicate_basename_warning,
     _render_oversized_entries_warning,
+    _render_rejected_direct_duplicates_warning,
 )
 
 # ── Oversized-entries warning (Requirement 3.6) ─────────────────────────────
@@ -116,5 +117,38 @@ def test_duplicate_basename_warning_ignores_single_occurrence() -> None:
 
     with patch("fortriage.views.overview.st") as mock_st:
         _render_duplicate_basename_warning(staged_files)
+
+    mock_st.warning.assert_not_called()
+
+
+# ── Rejected direct-mechanism duplicate warning (bug fix #8) ────────────────
+
+
+def test_rejected_direct_duplicates_warning_shown_when_names_rejected() -> None:
+    """A warning names every direct-mechanism file rejected for repeating a name."""
+    with (
+        patch(
+            "fortriage.views.overview.uploads.find_duplicate_direct_filenames",
+            return_value=["calc.f90"],
+        ),
+        patch("fortriage.views.overview.st") as mock_st,
+    ):
+        _render_rejected_direct_duplicates_warning(direct_files=["fake"])
+
+    mock_st.warning.assert_called_once()
+    (message,), _ = mock_st.warning.call_args
+    assert "calc.f90" in message
+
+
+def test_rejected_direct_duplicates_warning_not_shown_when_none_rejected() -> None:
+    """No warning is rendered when no direct-mechanism name collision occurred."""
+    with (
+        patch(
+            "fortriage.views.overview.uploads.find_duplicate_direct_filenames",
+            return_value=[],
+        ),
+        patch("fortriage.views.overview.st") as mock_st,
+    ):
+        _render_rejected_direct_duplicates_warning(direct_files=["fake"])
 
     mock_st.warning.assert_not_called()

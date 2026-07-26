@@ -74,6 +74,16 @@ def open_unit_modal(file: str, unit: str) -> None:
     close_col, drilldown_col = st.columns(2)
     with close_col:
         if st.button("Close", use_container_width=True):
+            # `st.dataframe(..., on_select="rerun")` persists its row
+            # selection across reruns until the widget itself is
+            # recreated with a new key. Without this, the rerun triggered
+            # by "Close" re-renders the Overview table with the SAME row
+            # still selected, which immediately reopens this same dialog —
+            # making "Close" appear to do nothing. Bumping the reset token
+            # (consumed as part of the table's `key=` in
+            # `views/overview.py::_render_table`) forces a fresh,
+            # selection-less table widget on the next render.
+            st.session_state.overview_table_reset_token += 1
             st.rerun()
     with drilldown_col:
         if st.button("Open full drill-down ->", use_container_width=True):
