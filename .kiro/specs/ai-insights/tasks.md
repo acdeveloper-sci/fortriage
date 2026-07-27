@@ -14,7 +14,7 @@ Python, in the project's existing flat `fortriage/` package layout, with
 
 ## Tasks
 
-- [ ] 1. Set up dependencies, config, and external prompt resources
+- [x] 1. Set up dependencies, config, and external prompt resources
   - [x] 1.1 Add `google-genai` runtime dependency to `pyproject.toml`
     - Add `google-genai` to `[project.dependencies]`, pinned to an exact version (never an open range), matching the project's existing pinning convention (e.g. `forti4d @ git+...@v0.7.1`)
     - _Requirements: 11.1_
@@ -30,7 +30,7 @@ Python, in the project's existing flat `fortriage/` package layout, with
   - [x] 1.5 Write unit tests for `prompts.py`
     - Test `load_prompt` returns file content for an existing file and raises `PromptNotFoundError` for a missing one, using a temp directory pointed to via `FORTRIAGE_PROMPTS_DIR` rather than the real `prompts/` folder
     - _Requirements: 10.3_
-  - [~] 1.6 Write a static check for hardcoded prompt content
+  - [x] 1.6 Write a static check for hardcoded prompt content
     - **Property 11: Prompts nunca hardcodeados**
     - **Validates: Requirements 10.1, 10.4**
     - Statically scan every `.py` file under `fortriage/` (source code only, excluding `tests/`) for literal occurrences of grounding/format-rule/guardrail text (e.g. the exact risk-threshold table values, "COMMON/EQUIVALENCE", the core knot definition, or any string copied verbatim from the `prompts/*.md` files authored in task 1.3) and assert none are found outside of `prompts.load_prompt()`'s own file-reading logic — this is a fixed, finite-domain check (a known set of prompt files vs. a known set of source files), not a generative property
@@ -92,49 +92,49 @@ Python, in the project's existing flat `fortriage/` package layout, with
 - [x] 4. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 5. Implement the provider adapter (`gemini_client.py`)
-  - [~] 5.1 Implement `LLMConfig` and `LLMError`
+- [x] 5. Implement the provider adapter (`gemini_client.py`)
+  - [x] 5.1 Implement `LLMConfig` and `LLMError`
     - `LLMConfig` is a frozen dataclass (`api_key`, `model`, `timeout_seconds`); `LLMError` carries a generic, provider-agnostic message only — never the underlying SDK exception's text
     - _Requirements: 9.1_
-  - [~] 5.2 Implement `generate_insights`
+  - [x] 5.2 Implement `generate_insights`
     - Build `system_instruction` by concatenating the four prompt files loaded via `prompts.load_prompt`; call the SDK with `response_mime_type="application/json"` and a `response_json_schema` requiring the three `InsightsSections` fields; catch every SDK-level exception with a single broad `except Exception` and re-raise as `LLMError`
     - _Requirements: 8.1, 9.1_
-  - [~] 5.3 Implement `send_chat_message`
+  - [x] 5.3 Implement `send_chat_message`
     - Build the request from `chat_guardrail.md` as `system_instruction`, the prior turn history, and the current user message plus serialized `Chat_Context`; never set `response_mime_type`/`response_json_schema` on this call path
     - _Requirements: 12.2, 12.4_
-  - [~] 5.4 Write unit tests for `gemini_client.py` with the SDK mocked
+  - [x] 5.4 Write unit tests for `gemini_client.py` with the SDK mocked
     - **Property 7: Dos mecanismos de control distintos**
     - **Validates: Requirements 8.1, 12.4**
     - Mock `google.genai.Client` entirely (no real network calls). Assert `generate_insights` always passes a JSON `response_mime_type`/`response_json_schema` in its config and that `send_chat_message` never does. Assert every mocked SDK exception (auth error, timeout, rate-limit-shaped error) surfaces from both functions as `LLMError`, never as the original exception type
-  - [~] 5.5 Write a static import-isolation check
+  - [x] 5.5 Write a static import-isolation check
     - **Property 6: Aislamiento del proveedor**
     - **Validates: Requirements 8.2, 8.3, 11.1, 11.4**
     - Write a test that statically inspects (via `ast` or an import-time check) `insights_context.py`, `views/ai_insights.py`, `state.py`, and `config.py` and asserts none of them import `google` or `google.genai`, in any code path — including test helper code inside those modules, not just their top-level imports
 
-- [ ] 6. Implement `views/ai_insights.py` orchestration and rendering
-  - [~] 6.1 Implement `run_insights_generation`
+- [x] 6. Implement `views/ai_insights.py` orchestration and rendering
+  - [x] 6.1 Implement `run_insights_generation`
     - Build the insights context, call `gemini_client.generate_insights`, parse the response; on success set `ai_insights_result`/`ai_insights_kpis`/`chat_context` and clear `ai_insights_error`; on any `LLMError`/`InsightsParseError` set a generic `ai_insights_error` message and clear `ai_insights_result`/`ai_insights_kpis`; never raise out of this function
     - _Requirements: 2.1, 4.1, 4.5, 9.1, 9.2_
-  - [~] 6.2 Write unit test for result/error atomicity
+  - [x] 6.2 Write unit test for result/error atomicity
     - **Property 1: Atomicidad del resultado**
     - **Validates: Requirements 9.6**
     - Mock `gemini_client.generate_insights` to succeed, to raise `LLMError`, and to return malformed JSON (triggering `InsightsParseError`) across three separate test cases; assert exactly one of `ai_insights_result`/`ai_insights_error` is non-`None` after each call
-  - [~] 6.3 Implement KPI row and 3-section rendering (`render`)
+  - [x] 6.3 Implement KPI row and 3-section rendering (`render`)
     - WHILE `pipeline_result` is `None`, render a fallback message. WHILE `ai_insights_error` is set, render `st.error(...)` with the generic message and a "Retry" button, and return before reading `ai_insights_kpis`/`ai_insights_result`. Otherwise render exactly 5 KPI cards followed by Overview (short sentences), Key Risks (bulleted), and Recommended Actions (numbered 1-3)
     - _Requirements: 4.1, 7.1, 7.2, 7.3, 7.4, 9.3, 9.4_
-  - [~] 6.4 Write unit test for the no-fallback-content-on-error property
+  - [x] 6.4 Write unit test for the no-fallback-content-on-error property
     - **Property 9: Sin relleno en fallo**
     - **Validates: Requirements 9.2, 9.3, 9.4, 9.5**
     - Set `ai_insights_error` to a non-`None` value and assert `render()` neither reads nor displays any of `ai_insights_kpis`/`ai_insights_result`, and that clicking the rendered "Retry" control invokes `run_insights_generation` again for the current `pipeline_result`
-  - [~] 6.5 Implement the hidden chat sub-feature (UI + wiring)
+  - [x] 6.5 Implement the hidden chat sub-feature (UI + wiring)
     - Build the full `st.chat_message()`/`st.chat_input()` UI, appending to `chat_history` and calling `gemini_client.send_chat_message` with `chat_context`; gate the entire block behind a single `if config.AI_INSIGHTS_CHAT_ENABLED:` check, with no navigation-following behavior (fixed below the AI Insights view)
     - _Requirements: 12.1, 12.2, 12.5_
-  - [~] 6.6 Write unit test for chat inactivity by construction
+  - [x] 6.6 Write unit test for chat inactivity by construction
     - **Property 8: Chat inactivo por construcción**
     - **Validates: Requirements 12.3**
     - With `config.AI_INSIGHTS_CHAT_ENABLED = False`, assert `render()` completes without invoking `st.chat_input`/`st.chat_message` (verified via mocking those Streamlit functions and asserting zero calls)
 
-- [~] 7. Checkpoint - Ensure all tests pass
+- [x] 7. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 - [ ] 8. Wire AI Insights into the existing analysis flow and navigation
