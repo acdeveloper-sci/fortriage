@@ -20,6 +20,7 @@ from fortriage.views.overview import (
     _render_empty,
     _run_analysis,
     _show_rotating_spinner_while,
+    render,
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────
@@ -78,6 +79,7 @@ def test_run_analysis_success_clears_flag_and_stores_results() -> None:
         patch(
             "fortriage.views.overview.run_pipeline", return_value=fake_result
         ) as mock_run_pipeline,
+        patch("fortriage.views.overview.ai_insights.run_insights_generation"),
     ):
         mock_st.session_state = fake_state
 
@@ -172,6 +174,7 @@ def test_analysis_in_progress_is_true_during_run_pipeline_call() -> None:
             "fortriage.views.overview.run_pipeline",
             side_effect=_capture_flag_and_return,
         ),
+        patch("fortriage.views.overview.ai_insights.run_insights_generation"),
     ):
         mock_st.session_state = fake_state
 
@@ -361,6 +364,7 @@ def test_render_empty_runs_analysis_when_files_are_staged() -> None:
         patch(
             "fortriage.views.overview.run_pipeline", return_value=MagicMock()
         ) as mock_run_pipeline,
+        patch("fortriage.views.overview.ai_insights.run_insights_generation"),
     ):
         mock_st.session_state = fake_state
         mock_st.file_uploader.return_value = None
@@ -571,3 +575,62 @@ def test_zip_removed_clears_excluded_filenames() -> None:
 
     assert fake_state.excluded_filenames == set()
     assert fake_state.last_zip_identity is None
+
+
+# ── AI Insights: single invocation per successful run (ai-insights spec) ───
+
+
+def test_run_analysis_success_triggers_ai_insights_generation_once() -> None:
+    """A successful run invokes `ai_insights.run_insights_generation` exactly
+    once, with the just-completed `PipelineResult`.
+
+    Validates: Requirements 2.1, 2.2.
+    """
+    fake_state = _fake_session_state()
+    fake_result = MagicMock(name="PipelineResult")
+    staged_files = [StagedFile(name="main.f90", data=b"program main\nend\n")]
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch("fortriage.views.overview.run_pipeline", return_value=fake_result),
+        patch(
+            "fortriage.views.overview.ai_insights.run_insights_generation"
+        ) as mock_run_insights_generation,
+    ):
+        mock_st.session_state = fake_state
+
+        _run_analysis(staged_files)
+
+    mock_run_insights_generation.assert_called_once_with(fake_result)
+
+
+def test_overview_render_does_not_retrigger_ai_insights_on_rerun_with_result_set() -> (
+    None
+):
+    """A subsequent rerun of `overview.render()`, with `pipeline_result`
+    already set from a prior successful run, does not call
+    `ai_insights.run_insights_generation` again — that call only ever
+    happens inside `_run_analysis`, never from the results-state render
+    path.
+
+    Validates: Requirement 2.3.
+    """
+    fake_result = MagicMock(name="PipelineResult")
+    fake_result.prioritization = MagicMock()
+    fake_result.prioritization.__getitem__.return_value.nunique.return_value = 1
+    fake_result.prioritization.__len__.return_value = 1
+
+    fake_state = _fake_session_state(pipeline_result=fake_result, run_id="run_0001")
+
+    with (
+        patch("fortriage.views.overview.st") as mock_st,
+        patch(
+            "fortriage.views.overview.ai_insights.run_insights_generation"
+        ) as mock_run_insights_generation,
+        patch("fortriage.views.overview._render_results"),
+    ):
+        mock_st.session_state = fake_state
+
+        render()
+
+    mock_run_insights_generation.assert_not_called()

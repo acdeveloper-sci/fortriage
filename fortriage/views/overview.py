@@ -32,6 +32,7 @@ from fortriage.config import (
     TIER_ORDER,
 )
 from fortriage.pipeline import PipelineError, PipelineResult, run_pipeline
+from fortriage.views import ai_insights
 
 TABLE_COLUMNS: list[str] = [
     "Priority",
@@ -409,6 +410,8 @@ def _run_analysis(staged_files: list) -> None:
         st.session_state.pipeline_result = result
         st.session_state.last_run_completed_at = datetime.now()
         st.session_state.run_id = _generate_run_id()
+        with st.spinner("Generating AI Insights..."):
+            ai_insights.run_insights_generation(result)
     finally:
         st.session_state.analysis_in_progress = False
 

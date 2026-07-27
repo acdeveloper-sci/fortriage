@@ -185,6 +185,37 @@ def test_send_chat_message_normalizes_every_sdk_exception_to_llmerror(
     assert exc_info.value.__cause__ is sdk_exception
 
 
+def test_generate_insights_normalizes_client_construction_failure_to_llmerror() -> None:
+    """A failure raised by constructing `genai.Client` itself (e.g. an
+    empty/invalid API key, which the real SDK rejects with a `ValueError`
+    before any network call) is normalized to `LLMError`, not left to
+    escape as a raw `ValueError` — this is a regression test for a real
+    bug found via `AppTest` integration testing, where an empty API key
+    (no `secrets.toml` configured) broke the entire analysis run instead
+    of surfacing the documented generic error message.
+    """
+    with patch(
+        "fortriage.gemini_client.genai.Client",
+        side_effect=ValueError("No API key was provided."),
+    ):
+        with pytest.raises(LLMError) as exc_info:
+            generate_insights({"kpis": {}}, _FAKE_CONFIG)
+
+    assert not isinstance(exc_info.value, ValueError)
+
+
+def test_send_chat_message_normalizes_client_construction_failure_to_llmerror() -> None:
+    """Same regression as above, for the chat call path."""
+    with patch(
+        "fortriage.gemini_client.genai.Client",
+        side_effect=ValueError("No API key was provided."),
+    ):
+        with pytest.raises(LLMError) as exc_info:
+            send_chat_message({"kpis": {}}, [], "A question?", _FAKE_CONFIG)
+
+    assert not isinstance(exc_info.value, ValueError)
+
+
 def test_send_chat_message_includes_history_and_current_message() -> None:
     """Prior turns from `history` are included as separate `Content` items,
     and the current `user_message` is appended as the final `user` turn

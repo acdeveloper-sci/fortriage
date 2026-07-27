@@ -92,9 +92,23 @@ def _load_llm_config() -> LLMConfig:
     the only place in this module that touches Streamlit's secrets
     mechanism. Managed by the deployer via Streamlit Community Cloud's
     Settings -> Secrets panel, never committed to the repo.
+
+    `st.secrets.get(key, default)` only covers a missing *key* — if no
+    `secrets.toml` file exists at all (e.g. running locally without one
+    configured), Streamlit raises `StreamlitSecretNotFoundError` instead
+    of returning the default. That failure is caught here and treated the
+    same as an unconfigured key (an empty API key), which then surfaces
+    as a normal auth failure from the SDK inside `generate_insights`,
+    normalized to `LLMError` — this function itself must never raise, so
+    a missing secrets file can never break the analysis run that already
+    succeeded.
     """
+    try:
+        api_key = st.secrets.get("GEMINI_API_KEY", "")
+    except Exception:
+        api_key = ""
     return LLMConfig(
-        api_key=st.secrets.get("GEMINI_API_KEY", ""),
+        api_key=api_key,
         model=config.AI_INSIGHTS_MODEL,
         timeout_seconds=config.AI_INSIGHTS_TIMEOUT_SECONDS,
     )

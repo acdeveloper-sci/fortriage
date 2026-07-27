@@ -137,24 +137,24 @@ Python, in the project's existing flat `fortriage/` package layout, with
 - [x] 7. Checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
-- [ ] 8. Wire AI Insights into the existing analysis flow and navigation
-  - [~] 8.1 Trigger `run_insights_generation` from `views/overview.py::_run_analysis`
+- [x] 8. Wire AI Insights into the existing analysis flow and navigation
+  - [x] 8.1 Trigger `run_insights_generation` from `views/overview.py::_run_analysis`
     - Immediately after `pipeline_result`/`last_run_completed_at`/`run_id` are set on a successful run, call `ai_insights.run_insights_generation(result)` inside the same `try` block that already sets those keys (before the existing `finally` clears `analysis_in_progress`)
     - _Requirements: 2.1, 2.2_
-  - [~] 8.2 Write unit test for single-invocation-per-run behavior
+  - [x] 8.2 Write unit test for single-invocation-per-run behavior
     - Mock `run_pipeline` and `ai_insights.run_insights_generation`; assert the latter is called exactly once after a successful analysis run, and assert a subsequent rerun of `overview.render()` (with `pipeline_result` already set) does not call it again
     - _Requirements: 2.2, 2.3_
-  - [~] 8.3 Enable the "AI Insights" nav entry and register the view dispatcher in `app.py`
+  - [x] 8.3 Enable the "AI Insights" nav entry and register the view dispatcher in `app.py`
     - Change the "AI Insights" `st.button` from permanently `disabled=True` to `disabled=pipeline_result_is_none` (matching Drill-down/Executive Summary/Report Explorer); on click set `current_view = "ai_insights"`; add `"ai_insights": ai_insights.render` to `_VIEW_DISPATCH`
     - _Requirements: 1.1, 1.2, 1.3, 1.4_
-  - [~] 8.4 Write unit test for AI Insights nav gating and dispatch
+  - [x] 8.4 Write unit test for AI Insights nav gating and dispatch
     - Test that the "AI Insights" entry is disabled while `pipeline_result is None` and enabled once it is set, that clicking it while disabled leaves `current_view` unchanged, and that clicking it while enabled sets `current_view` to `"ai_insights"` and dispatches to `ai_insights.render`
     - _Requirements: 1.1, 1.2, 1.3, 1.4_
-  - [~] 8.5 Write unit test for "New Analysis" reset of AI Insights state
+  - [x] 8.5 Write unit test for "New Analysis" reset of AI Insights state
     - Populate `ai_insights_result`/`ai_insights_error`/`chat_context` with non-default values, click "New Analysis", and assert all are reset to their documented defaults alongside the existing keys already covered by the prior spec's reset test
     - _Requirements: 2.4, 13.3_
 
-- [~] 9. Final checkpoint - Ensure all tests pass
+- [x] 9. Final checkpoint - Ensure all tests pass
   - Ensure all tests pass, ask the user if questions arise.
 
 ## Notes

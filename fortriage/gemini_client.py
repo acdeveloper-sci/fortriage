@@ -74,18 +74,22 @@ def generate_insights(context: dict, config: LLMConfig) -> str:
     :return: Non-empty JSON text conforming to `_INSIGHTS_RESPONSE_SCHEMA`.
     :raises LLMError: for any SDK-level failure (auth, rate limit, timeout,
         transport error) or an empty response — normalized to one
-        exception type carrying no provider-identifying text.
+        exception type carrying no provider-identifying text. This
+        includes failures raised by constructing `genai.Client` itself
+        (e.g. a missing/empty API key raises `ValueError` immediately,
+        before any network call) — that construction is deliberately
+        inside the same `try` block as the request, not before it.
     """
-    client = genai.Client(api_key=config.api_key)
-    system_instruction = "\n\n".join(
-        [
-            load_prompt("system_domain_framing.md"),
-            load_prompt("grounding_excerpt.md"),
-            load_prompt("format_rules.md"),
-            load_prompt("few_shot_example.md"),
-        ]
-    )
     try:
+        client = genai.Client(api_key=config.api_key)
+        system_instruction = "\n\n".join(
+            [
+                load_prompt("system_domain_framing.md"),
+                load_prompt("grounding_excerpt.md"),
+                load_prompt("format_rules.md"),
+                load_prompt("few_shot_example.md"),
+            ]
+        )
         response = client.models.generate_content(
             model=config.model,
             contents=json.dumps(context),
@@ -124,30 +128,34 @@ def send_chat_message(
     :return: The model's free-text reply, or `""` if the SDK returns no
         text.
     :raises LLMError: for any SDK-level failure, normalized to one
-        exception type carrying no provider-identifying text.
+        exception type carrying no provider-identifying text. This
+        includes failures raised by constructing `genai.Client` itself
+        (e.g. a missing/empty API key raises `ValueError` immediately) —
+        that construction is deliberately inside the same `try` block as
+        the request, not before it.
     """
-    client = genai.Client(api_key=config.api_key)
-    guardrail = load_prompt("chat_guardrail.md")
-    contents = [
-        types.Content(
-            role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]
-        )
-        for turn in history
-    ]
-    contents.append(
-        types.Content(
-            role="user",
-            parts=[
-                types.Part.from_text(
-                    text=(
-                        f"Context (JSON): {json.dumps(context)}\n\n"
-                        f"Question: {user_message}"
-                    )
-                )
-            ],
-        )
-    )
     try:
+        client = genai.Client(api_key=config.api_key)
+        guardrail = load_prompt("chat_guardrail.md")
+        contents = [
+            types.Content(
+                role=turn["role"], parts=[types.Part.from_text(text=turn["text"])]
+            )
+            for turn in history
+        ]
+        contents.append(
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_text(
+                        text=(
+                            f"Context (JSON): {json.dumps(context)}\n\n"
+                            f"Question: {user_message}"
+                        )
+                    )
+                ],
+            )
+        )
         response = client.models.generate_content(
             model=config.model,
             contents=contents,

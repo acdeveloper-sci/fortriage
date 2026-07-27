@@ -3,9 +3,7 @@
 Property 3: Disabled navigation truly blocks access, not just visually
     Validates: Requirements 1.2, 1.4, 1.6
 
-This module covers two layers, matching what actually exists today (task
-13.4's ``current_view`` dispatch in ``app.main()`` has not been implemented
-yet, so it is not exercised here):
+This module covers two layers:
 
 1. ``_render_sidebar_nav``'s button-click semantics in ``fortriage/app.py``:
    real Streamlit guarantees a button rendered with ``disabled=True`` never
@@ -31,10 +29,16 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from fortriage.app import _render_sidebar_nav
-from fortriage.views import drilldown, executive_summary, report_explorer
+import pandas as pd
+
+from fortriage.app import (
+    _dispatch_current_view,
+    _render_last_run_summary,
+    _render_sidebar_nav,
+)
+from fortriage.views import ai_insights, drilldown, executive_summary, report_explorer
 
 # ── Layer 1: _render_sidebar_nav button-click semantics ─────────────────────
 
@@ -112,11 +116,10 @@ def test_enabled_nav_click_updates_current_view() -> None:
 
 
 def test_disabled_kwarg_matches_expected_state_when_pipeline_result_is_none() -> None:
-    """Overview is always enabled, AI Insights always disabled, others disabled.
+    """Overview is always enabled; every results-dependent view is disabled.
 
     With `pipeline_result_is_none=True`: Overview -> `disabled=False`,
-    Drill-down/Executive Summary/Report Explorer -> `disabled=True`,
-    AI Insights -> `disabled=True`.
+    Drill-down/Executive Summary/Report Explorer/AI Insights -> `disabled=True`.
 
     Validates: Requirements 1.2, 1.4, 1.6
     """
@@ -142,7 +145,11 @@ def test_disabled_kwarg_matches_expected_state_when_pipeline_result_is_none() ->
 
 
 def test_disabled_kwarg_matches_expected_state_when_pipeline_result_present() -> None:
-    """With a pipeline result present, only AI Insights stays disabled.
+    """With a pipeline result present, every nav entry is enabled.
+
+    AI Insights is gated on `pipeline_result_is_none` just like the other
+    three results-dependent views (ai-insights spec) — it is no longer
+    permanently disabled.
 
     Validates: Requirements 1.2, 1.4, 1.6
     """
@@ -162,7 +169,7 @@ def test_disabled_kwarg_matches_expected_state_when_pipeline_result_present() ->
         "Overview": False,
         "Drill-down": False,
         "Executive Summary": False,
-        "AI Insights": True,
+        "AI Insights": False,
         "Report Explorer": False,
     }
 
@@ -257,3 +264,150 @@ def test_report_explorer_renders_fallback_when_pipeline_result_none_even_if_curr
     mock_st.info.assert_called_once()
     mock_st.segmented_control.assert_not_called()
     mock_st.dataframe.assert_not_called()
+
+
+# ── AI Insights nav gating and dispatch (ai-insights spec) ──────────────────
+
+
+def test_ai_insights_nav_click_leaves_current_view_unchanged_while_disabled() -> None:
+    """A "click" on the disabled AI Insights button leaves `current_view`
+    unchanged, mirroring the same guarantee already proven for Drill-down.
+
+    Validates: Requirements 1.1, 1.2, 1.3, 1.4.
+    """
+    mock_session_state = SimpleNamespace(current_view="overview")
+
+    with patch("fortriage.app.st") as mock_st:
+        mock_st.session_state = mock_session_state
+        mock_st.button.side_effect = _make_button_side_effect("AI Insights")
+
+        _render_sidebar_nav(pipeline_result_is_none=True)
+
+    assert mock_session_state.current_view == "overview"
+
+
+def test_ai_insights_nav_click_sets_current_view_when_enabled() -> None:
+    """Clicking the enabled AI Insights button sets `current_view` to
+    `"ai_insights"`.
+
+    Validates: Requirements 1.1, 1.2, 1.3, 1.4.
+    """
+    mock_session_state = SimpleNamespace(current_view="overview")
+
+    with patch("fortriage.app.st") as mock_st:
+        mock_st.session_state = mock_session_state
+        mock_st.button.side_effect = _make_button_side_effect("AI Insights")
+
+        _render_sidebar_nav(pipeline_result_is_none=False)
+
+    assert mock_session_state.current_view == "ai_insights"
+
+
+def test_dispatch_current_view_routes_ai_insights_to_its_render_function() -> None:
+    """`_dispatch_current_view` routes `current_view == "ai_insights"` to
+    `views.ai_insights.render`.
+
+    `_VIEW_DISPATCH` is a module-level dict built at import time holding a
+    direct reference to `ai_insights.render` — patching
+    `fortriage.app.ai_insights.render` after that dict already exists would
+    not affect the reference it captured, so the dict entry itself is
+    patched instead.
+
+    Validates: Requirements 1.1, 1.2, 1.3, 1.4.
+    """
+    mock_session_state = SimpleNamespace(current_view="ai_insights")
+    mock_render = MagicMock()
+
+    with (
+        patch("fortriage.app.st") as mock_st,
+        patch.dict("fortriage.app._VIEW_DISPATCH", {"ai_insights": mock_render}),
+    ):
+        mock_st.session_state = mock_session_state
+
+        _dispatch_current_view()
+
+    mock_render.assert_called_once()
+
+
+def test_ai_insights_renders_fallback_when_pipeline_result_none_even_if_current_view_targets_it() -> (
+    None
+):
+    """AI Insights' fallback renders even when `current_view == "ai_insights"`.
+
+    `views.ai_insights.render()` gates purely on `pipeline_result is None`,
+    the same independence-from-`current_view` guarantee already proven for
+    Drilldown/Executive Summary/Report Explorer.
+
+    Validates: Requirements 1.1, 1.2, 1.3, 1.4.
+    """
+    mock_session_state = SimpleNamespace(
+        pipeline_result=None, current_view="ai_insights"
+    )
+
+    with patch("fortriage.views.ai_insights.st") as mock_st:
+        mock_st.session_state = mock_session_state
+
+        ai_insights.render()
+
+    mock_st.info.assert_called_once()
+    mock_st.metric.assert_not_called()
+
+
+# ── "New Analysis" resets AI Insights state (ai-insights spec) ─────────────
+
+
+def test_new_analysis_button_click_resets_ai_insights_keys() -> None:
+    """Clicking "New Analysis" in `_render_last_run_summary` calls
+    `state.reset_session_state()`, which resets `ai_insights_result`/
+    `ai_insights_error`/`chat_context` (and every other documented key)
+    back to their defaults — verified here end-to-end through the real,
+    unmocked `reset_session_state()` rather than a mock assertion, so a
+    regression in `state.py`'s own reset logic would also be caught.
+
+    Validates: Requirements 2.4, 13.3 (ai-insights spec).
+    """
+    fake_pipeline_result = MagicMock(name="PipelineResult")
+    fake_pipeline_result.prioritization = pd.DataFrame(
+        {"File": ["a.f90"], "Unit": ["U1"]}
+    )
+
+    # `_render_last_run_summary` uses attribute access (`st.session_state.x`)
+    # while `state.reset_session_state()` uses item access
+    # (`st.session_state[key] = value`) — a plain dict-backed fake exposing
+    # both is needed here, since this test exercises the real (unmocked)
+    # `reset_session_state()` through both access styles.
+    class _DictWithAttrAccess(dict):
+        def __getattr__(self, name: str) -> object:
+            return self[name]
+
+        def __setattr__(self, name: str, value: object) -> None:
+            self[name] = value
+
+    fake_session_state = _DictWithAttrAccess(
+        last_run_completed_at=None,
+        ai_insights_result=MagicMock(name="StaleSections"),
+        ai_insights_kpis={"units_analyzed": 42},
+        ai_insights_error="Stale error.",
+        chat_context={"kpis": {}},
+        chat_history=[{"role": "user", "text": "Old question?"}],
+    )
+
+    with (
+        patch("fortriage.app.st") as mock_st,
+        # `state.reset_session_state()` reads/writes `fortriage.state.st`
+        # (a separate module reference from `fortriage.app.st`) — both must
+        # point at the same fake session_state for the reset to actually
+        # land on the object this test inspects.
+        patch("fortriage.state.st") as mock_state_st,
+    ):
+        mock_st.session_state = fake_session_state
+        mock_state_st.session_state = fake_session_state
+        mock_st.button.return_value = True
+
+        _render_last_run_summary(fake_pipeline_result)
+
+    assert fake_session_state["ai_insights_result"] is None
+    assert fake_session_state["ai_insights_kpis"] is None
+    assert fake_session_state["ai_insights_error"] is None
+    assert fake_session_state["chat_context"] is None
+    assert fake_session_state["chat_history"] == []

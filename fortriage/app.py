@@ -15,7 +15,13 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fortriage import state
-from fortriage.views import drilldown, executive_summary, overview, report_explorer
+from fortriage.views import (
+    ai_insights,
+    drilldown,
+    executive_summary,
+    overview,
+    report_explorer,
+)
 
 if TYPE_CHECKING:
     from fortriage.pipeline import PipelineResult
@@ -25,12 +31,9 @@ _VIEW_DISPATCH: dict[str, Callable[[], None]] = {
     "drilldown": drilldown.render,
     "executive_summary": executive_summary.render,
     "report_explorer": report_explorer.render,
+    "ai_insights": ai_insights.render,
 }
-"""Maps ``current_view`` values to their view module's ``render`` function.
-
-"AI Insights" has no entry since it is permanently disabled and has no
-corresponding view module (out of scope for this spec).
-"""
+"""Maps ``current_view`` values to their view module's ``render`` function."""
 
 
 def main() -> None:
@@ -53,10 +56,9 @@ def main() -> None:
 def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
     """Render the persistent sidebar title and navigation buttons.
 
-    Drill-down, Executive Summary, and Report Explorer are disabled while
-    ``pipeline_result_is_none`` is ``True``. AI Insights is permanently
-    disabled regardless of state (out of scope for this spec). Clicking an
-    enabled entry sets ``current_view`` to the corresponding view key.
+    Drill-down, Executive Summary, Report Explorer, and AI Insights are
+    all disabled while ``pipeline_result_is_none`` is ``True``. Clicking
+    an enabled entry sets ``current_view`` to the corresponding view key.
     """
     with st.sidebar:
         st.title("ForTriage")
@@ -86,12 +88,13 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
         ):
             st.session_state.current_view = "executive_summary"
 
-        st.button(
+        if st.button(
             "AI Insights",
-            disabled=True,
+            disabled=pipeline_result_is_none,
             key="nav_ai_insights",
             use_container_width=True,
-        )
+        ):
+            st.session_state.current_view = "ai_insights"
 
         if st.button(
             "Report Explorer",
