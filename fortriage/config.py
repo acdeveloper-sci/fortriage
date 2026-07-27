@@ -1,5 +1,6 @@
 """Application-wide constants and configuration for ForTriage."""
 
+import os
 from pathlib import Path
 
 # ── Forti4D pipeline invocation settings ─────────────────────────────────────
@@ -99,3 +100,49 @@ REACHABILITY_COLORS: dict[str, str] = {
 """Hex color per reachability status (REACHABLE=blue, UNREACHABLE=red,
 ENTRY_POINT=orange — matched to the reference mockups), shared by the
 Overview table badge and the Drilldown Reachability section badge."""
+
+# ── AI Insights: model, prompts, and thresholds ──────────────────────────────
+
+PROMPTS_DIR: Path = Path(
+    os.environ.get(
+        "FORTRIAGE_PROMPTS_DIR",
+        str(Path(__file__).resolve().parent.parent / "prompts"),
+    )
+)
+"""Root directory for externally-authored LLM prompt resources. Overridable
+via env var, mirroring the FORT_SRC/FORT_OUT pattern in pipeline.py."""
+
+AI_INSIGHTS_MODEL: str = "gemini-3.5-flash-lite"
+"""Gemini model ID for structured insights generation and chat. Gemini 2.0
+Flash/Flash-Lite were shut down June 1, 2026 — gemini-3.5-flash-lite is the
+current GA (production-ready), free-tier Flash-Lite model as of this
+design's writing (verified against ai.google.dev/gemini-api/docs/models and
+/pricing). Revisit if Google deprecates this model in turn."""
+
+AI_INSIGHTS_TIMEOUT_SECONDS: float = 30.0
+"""Per-request timeout (in seconds) passed to the Gemini SDK's
+`http_options.timeout` for both insights generation and chat calls."""
+
+AI_INSIGHTS_CHAT_ENABLED: bool = False
+"""Hard-off switch for the chat sub-feature. The chat port/adapter is fully
+implemented; only this flag (and the render() guard reading it) keeps it
+out of the UI for this spec."""
+
+AI_INSIGHTS_CORE_KNOT_TOP_N: int = 5
+"""Maximum number of core-knot candidates (high CC x high Fan_In) included
+in the risk data sent to the LLM."""
+
+AI_INSIGHTS_CORE_KNOT_MIN_CC: int = 11
+"""Minimum cyclomatic complexity a unit must have to qualify as a core-knot
+candidate."""
+
+AI_INSIGHTS_CORE_KNOT_MIN_FAN_IN: int = 5
+"""Minimum fan-in a unit must have to qualify as a core-knot candidate."""
+
+AI_INSIGHTS_COMMON_COUPLING_TOP_N: int = 3
+"""Maximum number of common-block coupling entries included in the risk
+data sent to the LLM, ranked by risk level then unit count."""
+
+AI_INSIGHTS_CHAT_TOP_UNITS: int = 15
+"""Maximum number of top-scoring units (by Score) included in the chat
+context's drilldown summary."""

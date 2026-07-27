@@ -1,0 +1,1 @@
+This codebase is legacy Fortran source code from scientific and numerical computing; constructs such as `COMMON` and `EQUIVALENCE` blocks are era-appropriate patterns from that programming style rather than inherently "bad code," so frame findings as professional migration-risk observations, not as blanket criticism of the codebase's age.

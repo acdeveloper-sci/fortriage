@@ -214,3 +214,62 @@ def test_init_sets_only_missing_keys_when_partial_session_exists() -> None:
         assert fake_session[key] == expected[key], (
             f"{key}: {fake_session[key]!r} != {expected[key]!r}"
         )
+
+
+# ── AI Insights keys (ai-insights spec) ─────────────────────────────────────
+
+_AI_INSIGHTS_KEYS = (
+    "ai_insights_result",
+    "ai_insights_kpis",
+    "ai_insights_error",
+    "chat_context",
+    "chat_history",
+)
+
+
+def test_init_sets_all_ai_insights_keys_when_absent() -> None:
+    """init_session_state sets all five AI Insights keys to their documented
+    defaults when starting from an empty session_state.
+
+    Validates: Requirement 2.4, 13.3 (ai-insights spec).
+    """
+    fake_session: dict = {}
+
+    with patch("fortriage.state.st") as mock_st:
+        mock_st.session_state = fake_session
+        init_session_state()
+
+    expected = _fresh_defaults()
+    for key in _AI_INSIGHTS_KEYS:
+        assert key in fake_session, f"Key '{key}' missing after init"
+        assert fake_session[key] == expected[key], (
+            f"{key}: {fake_session[key]!r} != {expected[key]!r}"
+        )
+    # chat_history's default is a fresh list per call, never a shared alias.
+    assert fake_session["chat_history"] is not expected["chat_history"]
+
+
+def test_reset_restores_ai_insights_keys_even_when_populated() -> None:
+    """reset_session_state() resets all five AI Insights keys back to their
+    documented defaults, even when previously populated with non-default
+    values (e.g. after a completed or failed insights generation).
+
+    Validates: Requirement 2.4, 13.3 (ai-insights spec).
+    """
+    fake_session = {
+        "ai_insights_result": MagicMock(name="InsightsSections"),
+        "ai_insights_kpis": {"units_analyzed": 42},
+        "ai_insights_error": "Something went wrong.",
+        "chat_context": {"kpis": {"units_analyzed": 42}},
+        "chat_history": [{"role": "user", "text": "What's the riskiest unit?"}],
+    }
+
+    with patch("fortriage.state.st") as mock_st:
+        mock_st.session_state = fake_session
+        reset_session_state()
+
+    assert fake_session["ai_insights_result"] is None
+    assert fake_session["ai_insights_kpis"] is None
+    assert fake_session["ai_insights_error"] is None
+    assert fake_session["chat_context"] is None
+    assert fake_session["chat_history"] == []

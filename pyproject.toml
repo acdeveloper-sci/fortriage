@@ -9,6 +9,7 @@ dependencies = [
     "streamlit",
     "forti4d @ git+https://github.com/acdeveloper-sci/forti4d.git@v0.7.1",
     "altair>=6.2.2",
+    "google-genai==2.14.0",
 ]
 
 [dependency-groups]

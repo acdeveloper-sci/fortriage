@@ -44,6 +44,15 @@ def _defaults() -> dict[str, Any]:
         # committed `SAMPLE_FIXTURES_ZIP` is fed through the existing zip
         # upload path (see `views/overview.py`) until reset.
         "sample_fixtures_loaded": False,
+        # AI Insights (ai-insights spec): exactly one of
+        # `ai_insights_result`/`ai_insights_error` is non-`None` once
+        # `run_insights_generation` has returned for the current run —
+        # never both, never neither.
+        "ai_insights_result": None,
+        "ai_insights_kpis": None,
+        "ai_insights_error": None,
+        "chat_context": None,
+        "chat_history": [],
     }
 
 
