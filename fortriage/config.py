@@ -123,7 +123,7 @@ AI_INSIGHTS_TIMEOUT_SECONDS: float = 30.0
 """Per-request timeout (in seconds) passed to the Gemini SDK's
 `http_options.timeout` for both insights generation and chat calls."""
 
-AI_INSIGHTS_CHAT_ENABLED: bool = False
+AI_INSIGHTS_CHAT_ENABLED: bool = True
 """Hard-off switch for the chat sub-feature. The chat port/adapter is fully
 implemented; only this flag (and the render() guard reading it) keeps it
 out of the UI for this spec."""

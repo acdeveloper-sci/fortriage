@@ -138,6 +138,14 @@ def _render_empty() -> None:
         else:
             _run_analysis(staged_files)
 
+    st.caption(
+        "AI Insights (generated automatically after this run) sends aggregated "
+        "metrics about your code — not raw source — to Google's free-tier "
+        "Gemini API, which may use submitted content to improve its products. "
+        "If your codebase is confidential, review Google's data terms before "
+        "proceeding."
+    )
+
     st.caption(f"{len(staged_files)} file(s) staged")
     _render_staged_file_chips(staged_files)
     if not staged_files:

@@ -77,6 +77,10 @@ def render() -> None:
         return
 
     _render_kpi_row(st.session_state.ai_insights_kpis)
+    st.caption(
+        "AI-generated content — verify against the underlying reports "
+        "before making migration decisions."
+    )
     _render_sections(st.session_state.ai_insights_result)
     if config.AI_INSIGHTS_CHAT_ENABLED:
         _render_chat()
@@ -155,9 +159,15 @@ def _render_chat() -> None:
     or dynamic active-view tracking.
     """
     st.subheader("Ask a follow-up question")
+    st.caption(
+        "Forti can make mistakes — verify important findings against the "
+        "underlying data. Messages here are processed via Google's free-tier "
+        "Gemini API, which may use submitted content to improve its products."
+    )
 
     for turn in st.session_state.chat_history:
-        with st.chat_message(turn["role"]):
+        avatar = "🩺" if turn["role"] == "model" else "🧑‍💻"
+        with st.chat_message(turn["role"], avatar=avatar):
             st.write(turn["text"])
 
     user_message = st.chat_input("Ask about this run's results...")
@@ -165,7 +175,7 @@ def _render_chat() -> None:
         return
 
     st.session_state.chat_history.append({"role": "user", "text": user_message})
-    with st.chat_message("user"):
+    with st.chat_message("user", avatar="🧑‍💻"):
         st.write(user_message)
 
     llm_config = _load_llm_config()
@@ -180,5 +190,5 @@ def _render_chat() -> None:
         reply = _GENERIC_ERROR_MESSAGE
 
     st.session_state.chat_history.append({"role": "model", "text": reply})
-    with st.chat_message("model"):
+    with st.chat_message("model", avatar="🩺"):
         st.write(reply)
