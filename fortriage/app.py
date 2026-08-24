@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 import streamlit as st
 
 from fortriage import state
+from fortriage.theme import inject_css
 from fortriage.views import (
     ai_insights,
     drilldown,
@@ -40,6 +41,7 @@ def main() -> None:
     """Application main — called by the top-level ``streamlit_app.py`` runner."""
     st.set_page_config(page_title="ForTriage", layout="wide")
     state.init_session_state()
+    inject_css()
 
     pipeline_result = st.session_state.pipeline_result
     _render_sidebar_nav(pipeline_result is None)

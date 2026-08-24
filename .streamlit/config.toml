@@ -1,3 +1,21 @@
 [theme]
 base = "dark"
 primaryColor = "#E8874A"
+backgroundColor = "#1A1D23"
+secondaryBackgroundColor = "#242830"
+textColor = "#E2E8F0"
+font = "sans-serif"
+codeFont = "monospace"
+baseRadius = "none"
+buttonRadius = "none"
+borderColor = "#3A3F4B"
+showWidgetBorder = true
+showSidebarBorder = false
+dataframeHeaderBackgroundColor = "#2A2F38"
+
+[theme.sidebar]
+backgroundColor = "#141619"
+secondaryBackgroundColor = "#1E2126"
+textColor = "#9CA3AF"
+primaryColor = "#E8874A"
+borderColor = "#2A2F38"

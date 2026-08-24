@@ -1,0 +1,27 @@
+"""Global CSS overrides for ForTriage UI refinements.
+
+This module centralizes all CSS injected via ``st.html`` to close visual
+gaps between the Streamlit native theme (configured in
+``.streamlit/config.toml``) and the ForTriage mockups. Rules are added
+incrementally, vista by vista, as each view is refined.
+
+Call :func:`inject_css` exactly once from ``app.main()`` — before any
+view rendering — so the ``<style>`` block is emitted at the top of the
+page on every script rerun.
+"""
+
+from __future__ import annotations
+
+import streamlit as st
+
+
+def inject_css() -> None:
+    """Emit a single ``<style>`` block with all CSS overrides.
+
+    Intentionally empty during initial plumbing — rules will be added
+    as each vista is worked on.
+    """
+    css = ""
+
+    if css:
+        st.html(f"<style>{css}</style>")
