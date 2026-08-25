@@ -12,7 +12,9 @@ from typing import Any
 
 from fortriage.llm.protocol import LLMConfig, LLMConfigError, LLMProvider
 
-_LLM_CONFIG_PATH: Path = Path(__file__).resolve().parent.parent.parent / ".streamlit" / "llm_config.toml"
+_LLM_CONFIG_PATH: Path = (
+    Path(__file__).resolve().parent.parent.parent / ".streamlit" / "llm_config.toml"
+)
 """Default path to the LLM configuration TOML file (lives in .streamlit/
 alongside secrets.toml, at the project root)."""
 

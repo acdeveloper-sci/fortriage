@@ -36,8 +36,7 @@ class LLMConfig:
         """Validate universal config invariants at construction time."""
         if not self.api_key or not self.api_key.strip():
             raise LLMConfigError(
-                "api_key must be a non-empty string. Check your secrets "
-                "configuration."
+                "api_key must be a non-empty string. Check your secrets configuration."
             )
 
 

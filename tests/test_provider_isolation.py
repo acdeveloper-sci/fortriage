@@ -1,4 +1,4 @@
-"""Static import-isolation check: only `gemini_client.py` may import `google`.
+"""Static import-isolation check: only ``llm/gemini_native.py`` may import ``google``.
 
 Property 6: Aislamiento del proveedor
     Validates: Requirements 8.2, 8.3, 11.1, 11.4
@@ -26,7 +26,7 @@ _MODULES_THAT_MUST_NOT_IMPORT_GOOGLE = [
     "views/ai_insights.py",
 ]
 """Every module the design explicitly prohibits from importing the Google
-SDK — `gemini_client.py` (and only it) is the sole authorized adapter."""
+SDK — only ``llm/gemini_native.py`` is the sole authorized adapter."""
 
 
 def _module_imports_google(path: Path) -> bool:
@@ -61,19 +61,18 @@ def test_module_does_not_import_google_sdk(relative_path: str) -> None:
 
     assert not _module_imports_google(module_path), (
         f"{relative_path} must never import the Google SDK — only "
-        "gemini_client.py is authorized to."
+        "llm/gemini_native.py is authorized to."
     )
 
 
-def test_gemini_client_is_the_only_module_importing_google() -> None:
-    """Across the entire `fortriage/` package, only the authorized adapter
-    modules import `google`/`google.genai`: `gemini_client.py` (legacy,
-    pending removal) and `llm/gemini_native.py` (new adapter).
+def test_gemini_native_is_the_only_module_importing_google() -> None:
+    """Across the entire `fortriage/` package, only `llm/gemini_native.py`
+    imports `google`/`google.genai`.
 
     Property 6: Aislamiento del proveedor.
     Validates: Requirements 8.2, 8.3, 11.1, 11.4.
     """
-    _AUTHORIZED_GOOGLE_IMPORTERS = {"gemini_client.py", "gemini_native.py"}
+    _AUTHORIZED_GOOGLE_IMPORTERS = {"gemini_native.py"}
 
     offenders = [
         str(path.relative_to(_FORTRIAGE_ROOT))

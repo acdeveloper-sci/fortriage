@@ -142,9 +142,7 @@ def _render_migration_strategy_table(migration_strategy: pd.DataFrame) -> None:
 
     :param migration_strategy: The `report_migration_strategy.csv` DataFrame.
     """
-    st.dataframe(
-        migration_strategy[_MIGRATION_STRATEGY_COLUMNS], width="stretch"
-    )
+    st.dataframe(migration_strategy[_MIGRATION_STRATEGY_COLUMNS], width="stretch")
 
 
 def _render_common_coupling_table(common_coupling: pd.DataFrame) -> None:

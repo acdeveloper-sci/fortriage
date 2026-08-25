@@ -196,7 +196,7 @@ class TestSendChatMessage:
     ) -> None:
         """Prior history turns appear in contents, plus the current user
         message as the final turn — matching the contract from the
-        original gemini_client.py implementation."""
+        original adapter implementation."""
         mock_response = MagicMock()
         mock_response.text = "reply"
         mock_client = MagicMock()

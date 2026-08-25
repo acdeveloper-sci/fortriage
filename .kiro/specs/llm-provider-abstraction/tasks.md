@@ -180,12 +180,12 @@
 
 **Files**: `fortriage/gemini_client.py` (delete), `pyproject.toml`
 
-- [ ] Confirm all tests pass and no imports reference `gemini_client`.
-- [ ] Delete `fortriage/gemini_client.py`.
-- [ ] Add `pydantic` as explicit dependency in `pyproject.toml`.
-- [ ] Add `requests` as explicit dependency in `pyproject.toml`.
-- [ ] Run `uv sync` to verify lock file consistency.
-- [ ] Run full test suite — final green.
+- [x] Confirm all tests pass and no imports reference `gemini_client`.
+- [x] Delete `fortriage/gemini_client.py`.
+- [x] Add `pydantic` as explicit dependency in `pyproject.toml`.
+- [x] Add `requests` as explicit dependency in `pyproject.toml`.
+- [x] Run `uv sync` to verify lock file consistency.
+- [x] Run full test suite — final green.
 
 **Validates**: FR-9.1, FR-9.4
 
