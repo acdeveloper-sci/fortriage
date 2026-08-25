@@ -45,6 +45,7 @@ def render() -> None:
 
     section_1_text = sections.get(1, "")
     metrics = _parse_global_metrics(section_1_text)
+    st.subheader("1. Global Metrics")
     _render_kpi_cards(metrics)
     _render_remaining_sections(sections)
 
@@ -97,7 +98,9 @@ def _render_kpi_cards(metrics: dict[str, str]) -> None:
     """
     columns = st.columns(len(_KPI_LABELS))
     for column, label in zip(columns, _KPI_LABELS):
-        column.metric(label, metrics.get(label, "—"))
+        with column:
+            with st.container(border=True):
+                st.metric(label, metrics.get(label, "—"))
 
 
 def _render_remaining_sections(sections: dict[int, str]) -> None:

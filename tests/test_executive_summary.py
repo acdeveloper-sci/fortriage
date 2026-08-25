@@ -132,9 +132,9 @@ def test_parse_global_metrics_omits_missing_bullet_key_entirely() -> None:
 def test_render_kpi_cards_renders_placeholder_for_missing_card_only() -> None:
     """The missing card renders "—"; the other 3 render their real values.
 
-    Exactly `len(_KPI_LABELS)` `.metric(...)` calls happen in total, proving
-    the missing bullet degrades its own card instead of shrinking the
-    number of rendered cards.
+    Exactly `len(_KPI_LABELS)` `st.metric(...)` calls happen in total,
+    proving the missing bullet degrades its own card instead of shrinking
+    the number of rendered cards.
 
     Validates: Requirements 10.5
     """
@@ -156,12 +156,13 @@ def test_render_kpi_cards_renders_placeholder_for_missing_card_only() -> None:
     columns = created_columns
     assert len(columns) == len(_KPI_LABELS)
 
-    total_metric_calls = sum(column.metric.call_count for column in columns)
-    assert total_metric_calls == len(_KPI_LABELS)
+    assert mock_st.metric.call_count == len(_KPI_LABELS)
 
-    for column, label in zip(columns, _KPI_LABELS):
+    for call_args, label in zip(mock_st.metric.call_args_list, _KPI_LABELS):
+        called_label, called_value = call_args[0]
         expected_value = metrics.get(label, "—")
-        column.metric.assert_called_once_with(label, expected_value)
+        assert called_label == label
+        assert called_value == expected_value
         if label == "Average LOC per file":
             assert expected_value == "—"
         else:

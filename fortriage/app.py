@@ -80,6 +80,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             type="primary" if current == "overview" else "secondary",
         ):
             st.session_state.current_view = "overview"
+            st.rerun()
 
         if st.button(
             "Drill-down",
@@ -89,6 +90,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             type="primary" if current == "drilldown" else "secondary",
         ):
             st.session_state.current_view = "drilldown"
+            st.rerun()
 
         if st.button(
             "Executive Summary",
@@ -98,6 +100,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             type="primary" if current == "executive_summary" else "secondary",
         ):
             st.session_state.current_view = "executive_summary"
+            st.rerun()
 
         if st.button(
             "AI Insights",
@@ -107,6 +110,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             type="primary" if current == "ai_insights" else "secondary",
         ):
             st.session_state.current_view = "ai_insights"
+            st.rerun()
 
         if st.button(
             "Report Explorer",
@@ -116,6 +120,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             type="primary" if current == "report_explorer" else "secondary",
         ):
             st.session_state.current_view = "report_explorer"
+            st.rerun()
 
 
 def _dispatch_current_view() -> None:
