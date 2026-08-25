@@ -66,18 +66,22 @@ def test_module_does_not_import_google_sdk(relative_path: str) -> None:
 
 
 def test_gemini_client_is_the_only_module_importing_google() -> None:
-    """Across the entire `fortriage/` package, `gemini_client.py` is the
-    only source file that imports `google`/`google.genai`.
+    """Across the entire `fortriage/` package, only the authorized adapter
+    modules import `google`/`google.genai`: `gemini_client.py` (legacy,
+    pending removal) and `llm/gemini_native.py` (new adapter).
 
     Property 6: Aislamiento del proveedor.
     Validates: Requirements 8.2, 8.3, 11.1, 11.4.
     """
+    _AUTHORIZED_GOOGLE_IMPORTERS = {"gemini_client.py", "gemini_native.py"}
+
     offenders = [
         str(path.relative_to(_FORTRIAGE_ROOT))
         for path in _FORTRIAGE_ROOT.rglob("*.py")
-        if path.name != "gemini_client.py" and _module_imports_google(path)
+        if path.name not in _AUTHORIZED_GOOGLE_IMPORTERS
+        and _module_imports_google(path)
     ]
 
     assert offenders == [], (
-        f"Found Google SDK imports outside gemini_client.py: {offenders}"
+        f"Found Google SDK imports outside authorized adapters: {offenders}"
     )
