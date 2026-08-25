@@ -5,18 +5,18 @@
 **Files**: `fortriage/llm/__init__.py`, `fortriage/llm/protocol.py`,
 `fortriage/llm/schema.py`
 
-- [ ] Create `fortriage/llm/` package with `__init__.py`.
-- [ ] Implement `LLMConfig` dataclass (frozen, with `extra: dict[str, Any]`).
-- [ ] Implement `LLMError(Exception)` and `LLMConfigError(Exception)`.
-- [ ] Implement `LLMProvider` Protocol with the two method signatures.
+- [x] Create `fortriage/llm/` package with `__init__.py`.
+- [x] Implement `LLMConfig` dataclass (frozen, with `extra: dict[str, Any]`).
+- [x] Implement `LLMError(Exception)` and `LLMConfigError(Exception)`.
+- [x] Implement `LLMProvider` Protocol with the two method signatures.
   Decorated with `@runtime_checkable` so `isinstance` checks (FR-1.2)
   work at runtime.
-- [ ] Implement `InsightsResponse` Pydantic BaseModel with field constraints
+- [x] Implement `InsightsResponse` Pydantic BaseModel with field constraints
   (`overview` min 1, `key_risks` min 1, `recommended_actions` 1-3).
-- [ ] Verify `InsightsResponse.model_json_schema()` generates valid JSON Schema.
-- [ ] Write tests: round-trip validation, constraint enforcement, malformed
+- [x] Verify `InsightsResponse.model_json_schema()` generates valid JSON Schema.
+- [x] Write tests: round-trip validation, constraint enforcement, malformed
   rejection.
-- [ ] `__init__.py` re-exports: `LLMProvider`, `LLMConfig`, `LLMError`,
+- [x] `__init__.py` re-exports: `LLMProvider`, `LLMConfig`, `LLMError`,
   `LLMConfigError`, `InsightsResponse`.
 
 **Validates**: FR-1, FR-2.1, FR-3, FR-5
@@ -27,18 +27,18 @@
 
 **Files**: `fortriage/llm/gemini_native.py`
 
-- [ ] Implement `GeminiNativeAdapter` class satisfying `LLMProvider`.
-- [ ] `__init__(config: LLMConfig)` — no required `extra` keys for this
+- [x] Implement `GeminiNativeAdapter` class satisfying `LLMProvider`.
+- [x] `__init__(config: LLMConfig)` — no required `extra` keys for this
   adapter (api_key validation handled by `LLMConfig.__post_init__`).
-- [ ] `generate_insights()` — port logic from current `gemini_client.py`:
+- [x] `generate_insights()` — port logic from current `gemini_client.py`:
   system instruction assembly, `response_json_schema` with pruned schema
   (add `propertyOrdering`), response text extraction.
-- [ ] `send_chat_message()` — port logic from current `gemini_client.py`:
+- [x] `send_chat_message()` — port logic from current `gemini_client.py`:
   guardrail prompt, history mapping to `types.Content`, free-text response.
-- [ ] Schema pruning: implement `_prune_schema_for_gemini()` that transforms
+- [x] Schema pruning: implement `_prune_schema_for_gemini()` that transforms
   `InsightsResponse.model_json_schema()` into Gemini's format.
-- [ ] All exceptions caught and re-raised as `LLMError`.
-- [ ] Write tests: schema pruning output, happy-path mock (mock
+- [x] All exceptions caught and re-raised as `LLMError`.
+- [x] Write tests: schema pruning output, happy-path mock (mock
   `genai.Client`), error normalization.
 
 **Validates**: FR-4.1, FR-4.4, FR-4.5, FR-6.1, FR-6.2, FR-6.5
@@ -49,21 +49,21 @@
 
 **Files**: `fortriage/llm/chat_completions.py`
 
-- [ ] Implement `ChatCompletionsPlug` class satisfying `LLMProvider`.
-- [ ] `__init__(config: LLMConfig)` — validates `extra["base_url"]` exists,
+- [x] Implement `ChatCompletionsPlug` class satisfying `LLMProvider`.
+- [x] `__init__(config: LLMConfig)` — validates `extra["base_url"]` exists,
   raises `LLMConfigError` if missing (api_key already validated by
   `LLMConfig.__post_init__`).
-- [ ] `generate_insights()` — HTTP POST to `{base_url}/chat/completions` with
+- [x] `generate_insights()` — HTTP POST to `{base_url}/chat/completions` with
   `response_format: {"type": "json_schema", ...}` envelope containing
   pruned schema, system instruction in messages, context as user message.
-- [ ] `send_chat_message()` — HTTP POST to `{base_url}/chat/completions` with
+- [x] `send_chat_message()` — HTTP POST to `{base_url}/chat/completions` with
   system instruction (guardrail), history as messages array, free-text
   response extraction.
-- [ ] Schema pruning: implement `_prune_schema_for_chat_completions()` that
+- [x] Schema pruning: implement `_prune_schema_for_chat_completions()` that
   wraps `InsightsResponse.model_json_schema()` in OpenAI envelope format.
-- [ ] Timeout via `requests.post(..., timeout=config.timeout_seconds)`.
-- [ ] All HTTP/request exceptions caught and re-raised as `LLMError`.
-- [ ] Write tests: construction validation (`LLMConfigError` on missing
+- [x] Timeout via `requests.post(..., timeout=config.timeout_seconds)`.
+- [x] All HTTP/request exceptions caught and re-raised as `LLMError`.
+- [x] Write tests: construction validation (`LLMConfigError` on missing
   `base_url`), schema pruning output, happy-path mock
   (`unittest.mock.patch("requests.post")`), error normalization
   (HTTP 4xx/5xx, timeout, connection error).
