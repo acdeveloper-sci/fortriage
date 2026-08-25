@@ -73,7 +73,7 @@ def _render_empty() -> None:
         if st.button(
             "🗑️ Clear all",
             key="clear_all_uploads",
-            use_container_width=True,
+            width="stretch",
         ):
             _reset_upload_area()
             st.rerun()

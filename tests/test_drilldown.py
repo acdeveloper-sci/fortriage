@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import inspect
 import re
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 from hypothesis import given, settings
@@ -258,11 +258,12 @@ def test_render_body_sections_never_accesses_forbidden_columns() -> None:
     row, consolidated = _make_consolidated_fixture()
 
     with (
-        patch("fortriage.views.drilldown.st"),
+        patch("fortriage.views.drilldown.st") as mock_st,
         patch("fortriage.views.drilldown.render_metric_bar"),
         patch("fortriage.views.drilldown.render_reachability_badge"),
         patch("fortriage.views.drilldown.render_chip_list"),
     ):
+        mock_st.columns.return_value = [MagicMock(), MagicMock()]
         _render_body_sections(row, consolidated)
 
 

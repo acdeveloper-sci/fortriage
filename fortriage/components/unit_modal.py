@@ -73,7 +73,7 @@ def open_unit_modal(file: str, unit: str) -> None:
     # ── Footer ────────────────────────────────────────────────────────────
     close_col, drilldown_col = st.columns(2)
     with close_col:
-        if st.button("Close", use_container_width=True):
+        if st.button("Close", width="stretch"):
             # `st.dataframe(..., on_select="rerun")` persists its row
             # selection across reruns until the widget itself is
             # recreated with a new key. Without this, the rerun triggered
@@ -88,7 +88,7 @@ def open_unit_modal(file: str, unit: str) -> None:
     with drilldown_col:
         if st.button(
             "Open full drill-down ->",
-            use_container_width=True,
+            width="stretch",
             type="primary",
         ):
             st.session_state.selected_unit = (file, unit)

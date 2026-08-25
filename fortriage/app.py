@@ -76,7 +76,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             "Overview",
             disabled=False,
             key="nav_overview",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current == "overview" else "secondary",
         ):
             st.session_state.current_view = "overview"
@@ -85,7 +85,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             "Drill-down",
             disabled=pipeline_result_is_none,
             key="nav_drilldown",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current == "drilldown" else "secondary",
         ):
             st.session_state.current_view = "drilldown"
@@ -94,7 +94,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             "Executive Summary",
             disabled=pipeline_result_is_none,
             key="nav_executive_summary",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current == "executive_summary" else "secondary",
         ):
             st.session_state.current_view = "executive_summary"
@@ -103,7 +103,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             "AI Insights",
             disabled=pipeline_result_is_none,
             key="nav_ai_insights",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current == "ai_insights" else "secondary",
         ):
             st.session_state.current_view = "ai_insights"
@@ -112,7 +112,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             "Report Explorer",
             disabled=pipeline_result_is_none,
             key="nav_report_explorer",
-            use_container_width=True,
+            width="stretch",
             type="primary" if current == "report_explorer" else "secondary",
         ):
             st.session_state.current_view = "report_explorer"
@@ -154,7 +154,7 @@ def _render_last_run_summary(pipeline_result: PipelineResult) -> None:
         st.write(f"{file_count} files · {unit_count} units")
         st.caption(timestamp)
 
-        if st.button("New Analysis", key="new_analysis", use_container_width=True):
+        if st.button("New Analysis", key="new_analysis", width="stretch"):
             state.reset_session_state()
             st.rerun()
 

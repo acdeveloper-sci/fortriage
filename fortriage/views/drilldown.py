@@ -144,21 +144,21 @@ def _render_header(
     """
     header_col, badge_col = st.columns([4, 1])
     with header_col:
-        st.subheader(unit)
-        st.caption(f"{file} · {unit_type}")
+        st.subheader(f"`{unit}`")
+        st.caption(f"`{file}` · {unit_type}")
 
     tier_and_score = _lookup_tier_and_score(prioritization, file, unit)
 
     if tier_and_score is None:
         with badge_col:
             st.write("Tier: —")
-        st.metric("Score", "—")
+            st.metric("Score", "—")
         return
 
     tier, score = tier_and_score
     with badge_col:
         render_tier_badge(tier)
-    st.metric("Score", score)
+        st.metric("Score", score)
 
 
 def _render_body_sections(
@@ -166,14 +166,28 @@ def _render_body_sections(
 ) -> None:
     """Orchestrate the Complexity, Coupling, Density, and Reachability sections.
 
+    Laid out in a 2x2 grid matching the mockup: Complexity | Coupling on
+    the first row, Density | Reachability on the second row.
+
     :param consolidated_row: The selected unit's row from `consolidated`.
     :param consolidated: The full `report_consolidated.csv` DataFrame for
         the current run, used to compute per-column maxes for metric bars.
     """
-    _render_complexity_section(consolidated_row, consolidated)
-    _render_coupling_section(consolidated_row, consolidated)
-    _render_density_section(consolidated_row, consolidated)
-    _render_reachability_section(consolidated_row, consolidated)
+    left_top, right_top = st.columns(2)
+    with left_top:
+        with st.container(border=True):
+            _render_complexity_section(consolidated_row, consolidated)
+    with right_top:
+        with st.container(border=True):
+            _render_coupling_section(consolidated_row, consolidated)
+
+    left_bottom, right_bottom = st.columns(2)
+    with left_bottom:
+        with st.container(border=True):
+            _render_density_section(consolidated_row, consolidated)
+    with right_bottom:
+        with st.container(border=True):
+            _render_reachability_section(consolidated_row, consolidated)
 
 
 def _render_complexity_section(row: pd.Series, consolidated: pd.DataFrame) -> None:
