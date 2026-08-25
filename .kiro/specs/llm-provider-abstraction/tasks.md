@@ -106,13 +106,13 @@
 
 ## Task 5: Factory and configuration
 
-**Files**: `fortriage/llm/factory.py`, `fortriage/llm_config.toml`,
+**Files**: `fortriage/llm/factory.py`, `.streamlit/llm_config.toml`,
 `fortriage/llm/__init__.py` (add `get_provider` export)
 
 - [x] Implement `get_provider(config: LLMConfig, adapter_name: str)` with
   `_ADAPTERS` registry mapping names to classes.
 - [x] Unknown `adapter_name` raises `LLMConfigError`.
-- [x] Create `fortriage/llm_config.toml` with default config:
+- [x] Create `.streamlit/llm_config.toml` with default config:
   `adapter = "gemini_native"`, `model = "gemini-3.5-flash-lite"`,
   `timeout_seconds = 30.0`.
 - [x] Implement config loading utility that reads `llm_config.toml` +
@@ -128,33 +128,46 @@
 
 **Files**: `fortriage/views/ai_insights.py`, `fortriage/insights_context.py`
 
-- [ ] Replace `from fortriage.gemini_client import ...` with
+- [x] Replace `from fortriage.gemini_client import ...` with
   `from fortriage.llm import ...` in `ai_insights.py`.
-- [ ] Replace `_load_llm_config()` to read from `llm_config.toml` + secrets
+- [x] Replace `_load_llm_config()` to read from `llm_config.toml` + secrets
   and call `get_provider()`.
-- [ ] Replace `InsightsSections` with `InsightsResponse` throughout
-  `insights_context.py` and consumers.
-- [ ] Replace `parse_insights_response(json_text)` usage with
+- [x] Replace `InsightsSections` with `InsightsResponse` in `ai_insights.py`
+  (consumer side). `InsightsSections`, `InsightsParseError`, and
+  `parse_insights_response()` remain in `insights_context.py` for now —
+  their removal is deferred to Task 7 (alongside the tests that still
+  reference them).
+- [x] Replace `parse_insights_response(json_text)` usage with
   `InsightsResponse.model_validate_json(json_text)` (catching
-  `ValidationError` → `InsightsParseError`).
-- [ ] Verify `build_chat_context()` still works with `InsightsResponse`
-  (it receives the sections object).
-- [ ] Run full test suite — all existing behavior must be preserved.
+  `ValidationError` → generic error) in `ai_insights.py`.
+- [x] Verify `build_chat_context()` still works with `InsightsResponse`
+  (duck-type compatible via `Any` annotation).
+- [x] Run full test suite — all existing behavior must be preserved.
 
 **Validates**: FR-1.3, FR-5.3, FR-5.4, FR-9, FR-10
 
 ---
 
-## Task 7: Test migration (existing `gemini_client` tests → new adapters)
+## Task 7: Test migration + legacy symbol removal
 
 **Files**: `tests/test_gemini_client.py` → adapt/rename,
-`tests/test_ai_insights.py` mock paths, `tests/test_provider_isolation.py`
+`tests/test_ai_insights.py` mock paths, `tests/test_provider_isolation.py`,
+`tests/test_insights_context.py`, `fortriage/insights_context.py`
 
 - [ ] Inventory all tests currently importing/mocking `fortriage.gemini_client`.
 - [ ] For each test, determine which adapter it maps to (most →
   `GeminiNativeAdapter`).
 - [ ] Migrate test logic: update import paths, mock targets, assertion
   patterns to match new `fortriage.llm` structure.
+- [ ] Remove `InsightsSections` dataclass from `insights_context.py` (replaced
+  by `InsightsResponse` in `fortriage.llm.schema`).
+- [ ] Remove `InsightsParseError` from `insights_context.py` (validation now
+  handled by Pydantic `ValidationError`, caught at the consumer layer).
+- [ ] Remove `parse_insights_response()` from `insights_context.py` (replaced
+  by `InsightsResponse.model_validate_json()`).
+- [ ] Update `tests/test_insights_context.py` to remove tests that target the
+  removed symbols, or migrate them to test `InsightsResponse` validation
+  (already covered in `test_llm_core_types.py`).
 - [ ] Verify 1:1 coverage mapping — no test deleted without equivalent
   replacement.
 - [ ] Run full test suite — 0 failures, 0 coverage regression.

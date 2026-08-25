@@ -1,9 +1,9 @@
 """Pure aggregation of :class:`PipelineResult` into LLM-ready context dicts.
 
-This module builds the pre-aggregated dicts fed to the Gemini adapter
-(``gemini_client.py``) for AI Insights and the follow-up chat — it never
+This module builds the pre-aggregated dicts fed to the LLM provider layer
+(``fortriage.llm``) for AI Insights and the follow-up chat — it never
 sends raw CSVs/DataFrames to the LLM, and it never imports ``streamlit`` or
-``google.genai``. It is the single place where the known Forti4D limitation
+any provider SDK. It is the single place where the known Forti4D limitation
 (``Strategy`` computed before ``Reachability_Status`` is available in a
 standard run — see module docstring of each correction helper below) is
 corrected for every downstream consumer.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import Any
 
 import pandas as pd
 
@@ -249,9 +250,9 @@ class InsightsParseError(Exception):
 def parse_insights_response(json_text: str) -> InsightsSections:
     """Parse and strictly validate the LLM's structured JSON response.
 
-    :param json_text: The raw JSON text returned by
-        `gemini_client.generate_insights()` — guaranteed non-empty by that
-        function, but not guaranteed to be schema-valid.
+    :param json_text: The raw JSON text returned by the LLM provider's
+        ``generate_insights()`` — guaranteed non-empty by that function,
+        but not guaranteed to be schema-valid.
     :return: A well-formed `InsightsSections` with
         `1 <= len(recommended_actions) <= 3`.
     :raises InsightsParseError: if `json_text` is not valid JSON, is
@@ -294,7 +295,7 @@ def parse_insights_response(json_text: str) -> InsightsSections:
 
 
 def build_chat_context(
-    result: PipelineResult, insights_sections: InsightsSections | None = None
+    result: PipelineResult, insights_sections: Any | None = None
 ) -> dict:
     """Build the chat's context as a strict superset of the insights context.
 
@@ -305,10 +306,11 @@ def build_chat_context(
     what the user already sees on screen.
 
     :param result: The completed pipeline result for the current run.
-    :param insights_sections: The already-generated `InsightsSections` for
-        this run, if available. When provided, the returned context gains
-        a `displayed_insights` key mirroring exactly what
-        `views/ai_insights.py` renders.
+    :param insights_sections: Any object with `overview`, `key_risks`, and
+        `recommended_actions` list attributes (accepts both legacy
+        `InsightsSections` and the new `InsightsResponse` Pydantic model).
+        When provided, the returned context gains a `displayed_insights`
+        key mirroring exactly what `views/ai_insights.py` renders.
     :return: A dict containing every key/value pair from
         `build_insights_context(result)` unchanged, plus
         `drilldown_summary`, `executive_summary_text`,
