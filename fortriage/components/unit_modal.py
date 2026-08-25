@@ -86,7 +86,11 @@ def open_unit_modal(file: str, unit: str) -> None:
             st.session_state.overview_table_reset_token += 1
             st.rerun()
     with drilldown_col:
-        if st.button("Open full drill-down ->", use_container_width=True):
+        if st.button(
+            "Open full drill-down ->",
+            use_container_width=True,
+            type="primary",
+        ):
             st.session_state.selected_unit = (file, unit)
             st.session_state.current_view = "drilldown"
             st.rerun()

@@ -102,17 +102,17 @@ def test_charts_always_receive_full_unfiltered_dataframe(
             count = spec if isinstance(spec, int) else len(spec)
             cols = [MagicMock() for _ in range(count)]
             if count == 3:
-                # The 3-column filter widget row: wire each mocked column's
-                # widget call to return the corresponding hypothesis-generated
-                # filter value, so `_filter_table` receives real strings
-                # instead of unconfigured MagicMocks.
+                # The 3-column filter widget row (search | type | tier pills):
+                # wire each mocked column's widget call to return the
+                # corresponding hypothesis-generated filter value.
                 cols[0].text_input.return_value = search
                 cols[1].selectbox.return_value = type_filter
-                cols[2].selectbox.return_value = tier_filter
             return cols
 
         mock_st.session_state = fake_state
         mock_st.columns.side_effect = _make_columns
+        # st.pills (tier filter, inside third column) returns selected value
+        mock_st.pills.return_value = tier_filter
         # No row selected: `.selection["rows"]` must be an empty list so the
         # row-click handling added for the unit-detail modal is a no-op here.
         mock_st.dataframe.return_value = SimpleNamespace(selection={"rows": []})

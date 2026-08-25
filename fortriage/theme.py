@@ -18,10 +18,28 @@ import streamlit as st
 def inject_css() -> None:
     """Emit a single ``<style>`` block with all CSS overrides.
 
-    Intentionally empty during initial plumbing — rules will be added
-    as each vista is worked on.
+    Rules are added incrementally as each vista is refined.
     """
-    css = ""
+    css = """
+    /* 3.3 — Sidebar nav buttons: left-align text */
+    [data-testid="stSidebar"] button[kind="secondary"] p,
+    [data-testid="stSidebar"] button[kind="primary"] p {
+        text-align: left;
+    }
 
-    if css:
+    /* 3.3 — Sidebar active button: border-left accent only, no filled bg */
+    [data-testid="stSidebar"] button[kind="primary"] {
+        border-left: 3px solid #E8874A;
+        background-color: transparent;
+        color: inherit;
+    }
+
+    /* 3.5 — Monospace font in dataframe cells */
+    [data-testid="stDataFrame"] td,
+    [data-testid="stDataFrame"] th {
+        font-family: monospace !important;
+    }
+    """
+
+    if css.strip():
         st.html(f"<style>{css}</style>")

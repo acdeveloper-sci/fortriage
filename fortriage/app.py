@@ -64,13 +64,20 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
     """
     with st.sidebar:
         st.title("ForTriage")
-        st.caption("FORTRAN LEGACY TRIAGE")
+        st.markdown(
+            '<span style="color:#E8874A; font-size:0.85em; '
+            'font-weight:600;">FORTRAN LEGACY TRIAGE</span>',
+            unsafe_allow_html=True,
+        )
+
+        current = st.session_state.current_view
 
         if st.button(
             "Overview",
             disabled=False,
             key="nav_overview",
             use_container_width=True,
+            type="primary" if current == "overview" else "secondary",
         ):
             st.session_state.current_view = "overview"
 
@@ -79,6 +86,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             disabled=pipeline_result_is_none,
             key="nav_drilldown",
             use_container_width=True,
+            type="primary" if current == "drilldown" else "secondary",
         ):
             st.session_state.current_view = "drilldown"
 
@@ -87,6 +95,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             disabled=pipeline_result_is_none,
             key="nav_executive_summary",
             use_container_width=True,
+            type="primary" if current == "executive_summary" else "secondary",
         ):
             st.session_state.current_view = "executive_summary"
 
@@ -95,6 +104,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             disabled=pipeline_result_is_none,
             key="nav_ai_insights",
             use_container_width=True,
+            type="primary" if current == "ai_insights" else "secondary",
         ):
             st.session_state.current_view = "ai_insights"
 
@@ -103,6 +113,7 @@ def _render_sidebar_nav(pipeline_result_is_none: bool) -> None:
             disabled=pipeline_result_is_none,
             key="nav_report_explorer",
             use_container_width=True,
+            type="primary" if current == "report_explorer" else "secondary",
         ):
             st.session_state.current_view = "report_explorer"
 

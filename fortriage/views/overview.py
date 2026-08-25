@@ -98,7 +98,12 @@ def _render_empty() -> None:
         key=f"zip_uploader_{reset_token}",
     )
 
-    if st.button("📦 Load sample fixtures", key="load_sample_fixtures"):
+    has_files_uploaded = bool(direct_files) or st.session_state.sample_fixtures_loaded
+    if st.button(
+        "📦 Load sample fixtures",
+        key="load_sample_fixtures",
+        type="secondary" if has_files_uploaded else "primary",
+    ):
         st.session_state.sample_fixtures_loaded = True
         st.rerun()
     if st.session_state.sample_fixtures_loaded and zip_file is None:
@@ -132,7 +137,11 @@ def _render_empty() -> None:
     _render_duplicate_basename_warning(staged_files)
     _render_large_corpus_warning(staged_files)
 
-    if st.button("Run analysis", disabled=st.session_state.analysis_in_progress):
+    if st.button(
+        "Run analysis",
+        disabled=st.session_state.analysis_in_progress,
+        type="primary" if staged_files else "secondary",
+    ):
         if not staged_files:
             st.error("No file has been uploaded for analysis.")
         else:
@@ -473,10 +482,12 @@ def _render_results(result: PipelineResult) -> None:
 
     _render_tier_cards(prioritization, unit_count)
 
-    st.altair_chart(tier_distribution_chart(prioritization), use_container_width=True)
-
-    st.altair_chart(cc_fanin_scatter_chart(prioritization), use_container_width=True)
-    st.caption("bubble size = Pct_Legacy")
+    chart_left, chart_right = st.columns(2)
+    with chart_left:
+        st.altair_chart(tier_distribution_chart(prioritization), width="stretch")
+    with chart_right:
+        st.altair_chart(cc_fanin_scatter_chart(prioritization), width="stretch")
+        st.caption("bubble size = Pct_Legacy")
 
     _render_table(prioritization)
 
@@ -493,8 +504,10 @@ def _render_tier_cards(prioritization: pd.DataFrame, unit_count: int) -> None:
     for tier, col in zip(TIER_ORDER, tier_cols, strict=True):
         tier_count = int((prioritization["Priority"] == tier).sum())
         tier_pct = (tier_count / unit_count * 100) if unit_count > 0 else 0.0
-        col.metric(label=tier, value=tier_count)
-        col.caption(f"{tier_pct:.1f}% of units")
+        with col:
+            with st.container(border=True):
+                st.metric(label=tier, value=tier_count)
+                st.caption(f"{tier_pct:.1f}% of units")
 
 
 def _render_filter_widgets(prioritization: pd.DataFrame) -> tuple[str, str, str]:
@@ -512,7 +525,7 @@ def _render_filter_widgets(prioritization: pd.DataFrame) -> tuple[str, str, str]
     """
     filters = st.session_state.overview_filters
 
-    search_col, type_col, tier_col = st.columns(3)
+    search_col, type_col, tier_col = st.columns([2, 2, 4])
 
     # Each widget below is given an explicit `key=`. Without one, Streamlit
     # computes the widget's internal identity partly from its `value=`/
@@ -538,12 +551,17 @@ def _render_filter_widgets(prioritization: pd.DataFrame) -> tuple[str, str, str]
     )
 
     tier_options = ["ALL", *TIER_ORDER]
-    tier_index = (
-        tier_options.index(filters["tier"]) if filters["tier"] in tier_options else 0
-    )
-    tier_filter = tier_col.selectbox(
-        "Tier", options=tier_options, index=tier_index, key="overview_tier_filter"
-    )
+    tier_default = filters["tier"] if filters["tier"] in tier_options else "ALL"
+    with tier_col:
+        tier_filter = st.pills(
+            "Tier",
+            options=tier_options,
+            default=tier_default,
+            key="overview_tier_filter",
+        )
+    # st.pills returns None when deselected; treat as "ALL"
+    if tier_filter is None:
+        tier_filter = "ALL"
 
     st.session_state.overview_filters = {
         "search": search,
@@ -608,7 +626,7 @@ def _render_table(prioritization: pd.DataFrame) -> None:
     reset_token = st.session_state.overview_table_reset_token
     event = st.dataframe(
         filtered_df[TABLE_COLUMNS],
-        use_container_width=True,
+        width="stretch",
         on_select="rerun",
         selection_mode="single-row",
         key=f"overview_table_{reset_token}",
