@@ -1,0 +1,21 @@
+# LLM provider configuration for ForTriage AI Insights.
+#
+# This file selects which adapter (mechanism) is used to reach the LLM
+# provider, and sets non-secret parameters. The API key is read from
+# .streamlit/secrets.toml at runtime (never stored here).
+#
+# Supported adapters:
+#   "gemini_native"    — Google AI Studio via google.genai SDK
+#   "chat_completions" — Any OpenAI-compatible /chat/completions endpoint
+#   "responses_api"    — Any /responses endpoint (Groq, OpenAI)
+#
+# To switch provider/mechanism, change adapter and [llm.extra] below.
+
+[llm]
+adapter = "gemini_native"
+model = "gemini-3.5-flash-lite"
+timeout_seconds = 30.0
+
+[llm.extra]
+# Uncomment and set base_url when using chat_completions or responses_api:
+# base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"

@@ -109,15 +109,15 @@
 **Files**: `fortriage/llm/factory.py`, `fortriage/llm_config.toml`,
 `fortriage/llm/__init__.py` (add `get_provider` export)
 
-- [ ] Implement `get_provider(config: LLMConfig, adapter_name: str)` with
+- [x] Implement `get_provider(config: LLMConfig, adapter_name: str)` with
   `_ADAPTERS` registry mapping names to classes.
-- [ ] Unknown `adapter_name` raises `LLMConfigError`.
-- [ ] Create `fortriage/llm_config.toml` with default config:
+- [x] Unknown `adapter_name` raises `LLMConfigError`.
+- [x] Create `fortriage/llm_config.toml` with default config:
   `adapter = "gemini_native"`, `model = "gemini-3.5-flash-lite"`,
   `timeout_seconds = 30.0`.
-- [ ] Implement config loading utility that reads `llm_config.toml` +
+- [x] Implement config loading utility that reads `llm_config.toml` +
   `st.secrets` and produces `LLMConfig`.
-- [ ] Write tests: known adapter returns correct class, unknown adapter
+- [x] Write tests: known adapter returns correct class, unknown adapter
   raises `LLMConfigError`, `extra` dict passthrough.
 
 **Validates**: FR-7, FR-8
