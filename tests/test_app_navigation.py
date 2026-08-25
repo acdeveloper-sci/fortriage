@@ -411,3 +411,39 @@ def test_new_analysis_button_click_resets_ai_insights_keys() -> None:
     assert fake_session_state["ai_insights_error"] is None
     assert fake_session_state["chat_context"] is None
     assert fake_session_state["chat_history"] == []
+
+
+# ── Sidebar nav rerun guard tests ────────────────────────────────────────────
+
+
+def test_nav_click_triggers_rerun_when_changing_view() -> None:
+    """Clicking a nav button that differs from `current_view` triggers
+    `st.rerun()` to immediately refresh the sidebar active indicator.
+    """
+    mock_session_state = SimpleNamespace(current_view="overview")
+
+    with patch("fortriage.app.st") as mock_st:
+        mock_st.session_state = mock_session_state
+        mock_st.button.side_effect = _make_button_side_effect("Drill-down")
+
+        _render_sidebar_nav(pipeline_result_is_none=False)
+
+    assert mock_session_state.current_view == "drilldown"
+    mock_st.rerun.assert_called()
+
+
+def test_nav_click_skips_rerun_when_already_on_same_view() -> None:
+    """Clicking a nav button that matches `current_view` does NOT trigger
+    `st.rerun()`, avoiding an unnecessary script rerun.
+    """
+    mock_session_state = SimpleNamespace(current_view="drilldown")
+
+    with patch("fortriage.app.st") as mock_st:
+        mock_st.session_state = mock_session_state
+        mock_st.button.side_effect = _make_button_side_effect("Drill-down")
+
+        _render_sidebar_nav(pipeline_result_is_none=False)
+
+    # current_view unchanged — already there
+    assert mock_session_state.current_view == "drilldown"
+    mock_st.rerun.assert_not_called()

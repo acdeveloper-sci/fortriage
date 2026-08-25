@@ -47,6 +47,15 @@ def inject_css() -> None:
     [data-testid="stDataFrame"] th {
         font-family: monospace !important;
     }
+
+    /* Report Explorer: solid fill on selected segmented control tab */
+    button[data-variant="segmented_control"][data-selected="true"] {
+        background-color: #E8874A !important;
+        color: white !important;
+    }
+    button[data-variant="segmented_control"][data-selected="true"] p {
+        color: white !important;
+    }
     """
 
     if css.strip():

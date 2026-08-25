@@ -143,7 +143,7 @@ def _render_migration_strategy_table(migration_strategy: pd.DataFrame) -> None:
     :param migration_strategy: The `report_migration_strategy.csv` DataFrame.
     """
     st.dataframe(
-        migration_strategy[_MIGRATION_STRATEGY_COLUMNS], use_container_width=True
+        migration_strategy[_MIGRATION_STRATEGY_COLUMNS], width="stretch"
     )
 
 
@@ -152,7 +152,7 @@ def _render_common_coupling_table(common_coupling: pd.DataFrame) -> None:
 
     :param common_coupling: The `common_coupling.csv` DataFrame.
     """
-    st.dataframe(common_coupling[_COMMON_COUPLING_COLUMNS], use_container_width=True)
+    st.dataframe(common_coupling[_COMMON_COUPLING_COLUMNS], width="stretch")
 
 
 def _render_clones_table(clones: pd.DataFrame) -> None:
@@ -160,4 +160,4 @@ def _render_clones_table(clones: pd.DataFrame) -> None:
 
     :param clones: The `report_clones.csv` DataFrame.
     """
-    st.dataframe(clones[_CLONES_COLUMNS], use_container_width=True)
+    st.dataframe(clones[_CLONES_COLUMNS], width="stretch")
