@@ -76,26 +76,26 @@
 
 **Files**: `fortriage/llm/responses_api.py`
 
-- [ ] Implement `ResponsesAPIPlug` class satisfying `LLMProvider`.
-- [ ] `__init__(config: LLMConfig)` — validates `extra["base_url"]` exists,
+- [x] Implement `ResponsesAPIPlug` class satisfying `LLMProvider`.
+- [x] `__init__(config: LLMConfig)` — validates `extra["base_url"]` exists,
   raises `LLMConfigError` if missing (api_key already validated by
   `LLMConfig.__post_init__`).
-- [ ] `generate_insights()` — HTTP POST to `{base_url}/responses` with
+- [x] `generate_insights()` — HTTP POST to `{base_url}/responses` with
   `input` (context as JSON string), `instructions` (system prompt),
   `model`. Schema enforcement if provider supports it; otherwise prompt
   instructs JSON output + post-validation via
   `InsightsResponse.model_validate_json()`.
-- [ ] `send_chat_message()` — HTTP POST to `{base_url}/responses` with
+- [x] `send_chat_message()` — HTTP POST to `{base_url}/responses` with
   `input` (context + history + user message formatted), `instructions`
   (guardrail), free-text response extraction.
-- [ ] Response parsing: implement `_extract_text_from_response(payload)` —
+- [x] Response parsing: implement `_extract_text_from_response(payload)` —
   hardened version of `main_production.py`'s `_get_text_response`,
   normalized to raise `LLMError` on unexpected payload shape.
-- [ ] Schema pruning: implement `_prune_schema_for_responses_api()` —
+- [x] Schema pruning: implement `_prune_schema_for_responses_api()` —
   evaluate Groq's `/responses` schema support; document outcome in test
   docstring (FR-6.6).
-- [ ] All HTTP/request exceptions caught and re-raised as `LLMError`.
-- [ ] Write tests: construction validation (missing `base_url` →
+- [x] All HTTP/request exceptions caught and re-raised as `LLMError`.
+- [x] Write tests: construction validation (missing `base_url` →
   `LLMConfigError`), schema pruning with explicit outcome documentation
   (schema enforced vs fallback), happy-path mock, error normalization,
   response extraction edge cases.
