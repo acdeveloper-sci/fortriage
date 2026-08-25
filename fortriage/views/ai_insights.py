@@ -76,12 +76,29 @@ def render() -> None:
         st.info("AI Insights has not been generated yet.")
         return
 
-    _render_kpi_row(st.session_state.ai_insights_kpis)
-    st.caption(
-        "AI-generated content — verify against the underlying reports "
-        "before making migration decisions."
-    )
-    _render_sections(st.session_state.ai_insights_result)
+    # CSS for the insights panel: adaptive height with internal scroll
+    st.html("""
+        <style>
+        div.stVerticalBlock.st-key-insights_panel {
+            height: calc(100vh - 640px) !important;
+            max-height: calc(100vh - 640px) !important;
+            min-height: 150px !important;
+            border: 1px solid #3A3F4B !important;
+            overflow-y: scroll !important;
+            overflow-x: hidden !important;
+            padding: 15px 20px 15px 15px  !important;
+        }
+        </style>
+        """)
+
+    with st.container(key="insights_panel"):
+        _render_kpi_row(st.session_state.ai_insights_kpis)
+        st.caption(
+            "AI-generated content — verify against the underlying reports "
+            "before making migration decisions."
+        )
+        _render_sections(st.session_state.ai_insights_result)
+
     if config.AI_INSIGHTS_CHAT_ENABLED:
         _render_chat()
 
@@ -154,9 +171,11 @@ def _render_chat() -> None:
     """Render the follow-up chat UI, using only native Streamlit chat widgets.
 
     Only reachable while `config.AI_INSIGHTS_CHAT_ENABLED` is `True` — the
-    caller in `render()` gates this entirely behind that single flag. The
-    chat lives fixed below the AI Insights view, with no cross-navigation
-    or dynamic active-view tracking.
+    caller in `render()` gates this entirely behind that single flag.
+
+    Uses a fixed-height native container for the message history (with
+    internal scroll managed by Streamlit) and ``st.chat_input`` placed
+    outside so it stays pinned at the bottom of the viewport.
     """
     st.subheader("Ask a follow-up question")
     st.caption(
@@ -165,18 +184,19 @@ def _render_chat() -> None:
         "Gemini API, which may use submitted content to improve its products."
     )
 
-    for turn in st.session_state.chat_history:
-        avatar = "🩺" if turn["role"] == "model" else "🧑‍💻"
-        with st.chat_message(turn["role"], avatar=avatar):
-            st.write(turn["text"])
+    chat_container = st.container(height=200, border=True)
+
+    with chat_container:
+        for turn in st.session_state.chat_history:
+            avatar = "🩺" if turn["role"] == "model" else "🧑‍💻"
+            st.chat_message(turn["role"], avatar=avatar).write(turn["text"])
 
     user_message = st.chat_input("Ask about this run's results...")
     if not user_message:
         return
 
     st.session_state.chat_history.append({"role": "user", "text": user_message})
-    with st.chat_message("user", avatar="🧑‍💻"):
-        st.write(user_message)
+    chat_container.chat_message("user", avatar="🧑‍💻").write(user_message)
 
     llm_config = _load_llm_config()
     try:
@@ -190,5 +210,4 @@ def _render_chat() -> None:
         reply = _GENERIC_ERROR_MESSAGE
 
     st.session_state.chat_history.append({"role": "model", "text": reply})
-    with st.chat_message("model", avatar="🩺"):
-        st.write(reply)
+    chat_container.chat_message("model", avatar="🩺").write(reply)
