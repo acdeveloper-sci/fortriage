@@ -154,23 +154,23 @@
 `tests/test_ai_insights.py` mock paths, `tests/test_provider_isolation.py`,
 `tests/test_insights_context.py`, `fortriage/insights_context.py`
 
-- [ ] Inventory all tests currently importing/mocking `fortriage.gemini_client`.
-- [ ] For each test, determine which adapter it maps to (most →
+- [x] Inventory all tests currently importing/mocking `fortriage.gemini_client`.
+- [x] For each test, determine which adapter it maps to (most →
   `GeminiNativeAdapter`).
-- [ ] Migrate test logic: update import paths, mock targets, assertion
+- [x] Migrate test logic: update import paths, mock targets, assertion
   patterns to match new `fortriage.llm` structure.
-- [ ] Remove `InsightsSections` dataclass from `insights_context.py` (replaced
+- [x] Remove `InsightsSections` dataclass from `insights_context.py` (replaced
   by `InsightsResponse` in `fortriage.llm.schema`).
-- [ ] Remove `InsightsParseError` from `insights_context.py` (validation now
+- [x] Remove `InsightsParseError` from `insights_context.py` (validation now
   handled by Pydantic `ValidationError`, caught at the consumer layer).
-- [ ] Remove `parse_insights_response()` from `insights_context.py` (replaced
+- [x] Remove `parse_insights_response()` from `insights_context.py` (replaced
   by `InsightsResponse.model_validate_json()`).
-- [ ] Update `tests/test_insights_context.py` to remove tests that target the
+- [x] Update `tests/test_insights_context.py` to remove tests that target the
   removed symbols, or migrate them to test `InsightsResponse` validation
   (already covered in `test_llm_core_types.py`).
-- [ ] Verify 1:1 coverage mapping — no test deleted without equivalent
+- [x] Verify 1:1 coverage mapping — no test deleted without equivalent
   replacement.
-- [ ] Run full test suite — 0 failures, 0 coverage regression.
+- [x] Run full test suite — 0 failures, 0 coverage regression.
 
 **Validates**: FR-9.2, FR-9.3
 

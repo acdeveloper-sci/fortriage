@@ -16,16 +16,12 @@ Unit tests for `_find_core_knots` and the defensive empty-input behavior of
 
 from __future__ import annotations
 
-import json
 
 import pandas as pd
-import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from fortriage.insights_context import (
-    InsightsParseError,
-    InsightsSections,
     _corrected_strategy_distribution,
     _count_direct_migration_candidates,
     _find_core_knots,
@@ -33,8 +29,8 @@ from fortriage.insights_context import (
     _summarize_common_coupling,
     build_chat_context,
     build_insights_context,
-    parse_insights_response,
 )
+from fortriage.llm import InsightsResponse
 from fortriage.pipeline import PipelineResult
 
 # ── Property 2: Corrección Strategy vs. Reachability ────────────────────────
@@ -391,82 +387,6 @@ def test_property5_build_insights_context_never_contains_raw_dataframes_or_csv(
     _assert_no_raw_dataframe_or_csv_dump(context)
 
 
-# ── parse_insights_response ──────────────────────────────────────────────────
-
-
-def _make_valid_response(recommended_actions: list[str]) -> str:
-    """Build a valid JSON response string with the given recommended_actions."""
-    return json.dumps(
-        {
-            "overview": ["Sentence one.", "Sentence two."],
-            "key_risks": ["Risk one.", "Risk two."],
-            "recommended_actions": recommended_actions,
-        }
-    )
-
-
-def test_parse_insights_response_succeeds_for_valid_json() -> None:
-    """A well-formed JSON response parses into a matching InsightsSections."""
-    json_text = _make_valid_response(["Action one.", "Action two."])
-
-    result = parse_insights_response(json_text)
-
-    assert result.overview == ["Sentence one.", "Sentence two."]
-    assert result.key_risks == ["Risk one.", "Risk two."]
-    assert result.recommended_actions == ["Action one.", "Action two."]
-
-
-def test_parse_insights_response_raises_for_malformed_json() -> None:
-    """Non-JSON text raises InsightsParseError, never a raw JSONDecodeError."""
-    with pytest.raises(InsightsParseError):
-        parse_insights_response("not valid json {{{")
-
-
-def test_parse_insights_response_raises_for_missing_key() -> None:
-    """A response missing a required top-level key raises InsightsParseError,
-    never a raw KeyError."""
-    json_text = json.dumps({"overview": ["a"], "key_risks": ["b"]})
-
-    with pytest.raises(InsightsParseError):
-        parse_insights_response(json_text)
-
-
-def test_parse_insights_response_raises_for_empty_string_list_item() -> None:
-    """An empty-string item in any of the three lists raises InsightsParseError."""
-    json_text = json.dumps(
-        {"overview": [""], "key_risks": ["b"], "recommended_actions": ["c"]}
-    )
-
-    with pytest.raises(InsightsParseError):
-        parse_insights_response(json_text)
-
-
-# ── Property 10: recommended_actions acotado ────────────────────────────────
-
-
-@given(n_items=st.integers(min_value=0, max_value=6))
-@settings(max_examples=50)
-def test_property10_recommended_actions_bounded_to_one_through_three(
-    n_items: int,
-) -> None:
-    """`parse_insights_response` raises `InsightsParseError` for every
-    `recommended_actions` length outside `[1, 3]`, and succeeds for every
-    length inside it.
-
-    Property 10: `recommended_actions` acotado.
-    Validates: Requirements 7.4, 8.4, 8.5.
-    """
-    actions = [f"Action {i}." for i in range(n_items)]
-    json_text = _make_valid_response(actions)
-
-    if 1 <= n_items <= 3:
-        result = parse_insights_response(json_text)
-        assert len(result.recommended_actions) == n_items
-    else:
-        with pytest.raises(InsightsParseError):
-            parse_insights_response(json_text)
-
-
 # ── Property 4: Extensión, no recomputo ──────────────────────────────────────
 
 
@@ -525,7 +445,7 @@ def test_property4_chat_context_is_superset_of_insights_context(
     """
     result = _make_chat_fixture_result(rows)
     sections = (
-        InsightsSections(overview=["a"], key_risks=["b"], recommended_actions=["c"])
+        InsightsResponse(overview=["a"], key_risks=["b"], recommended_actions=["c"])
         if include_sections
         else None
     )

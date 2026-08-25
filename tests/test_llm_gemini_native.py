@@ -188,3 +188,65 @@ class TestSendChatMessage:
                 user_message="Hi",
                 config=_make_config(),
             )
+
+    @patch("fortriage.llm.gemini_native.load_prompt", return_value="guardrail")
+    @patch("fortriage.llm.gemini_native.genai")
+    def test_history_turns_included_in_request(
+        self, mock_genai: MagicMock, mock_load_prompt: MagicMock
+    ) -> None:
+        """Prior history turns appear in contents, plus the current user
+        message as the final turn — matching the contract from the
+        original gemini_client.py implementation."""
+        mock_response = MagicMock()
+        mock_response.text = "reply"
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_genai.Client.return_value = mock_client
+
+        history = [
+            {"role": "user", "text": "First question?"},
+            {"role": "model", "text": "First answer."},
+        ]
+
+        adapter = GeminiNativeAdapter(_make_config())
+        adapter.send_chat_message(
+            context={"kpis": {}},
+            history=history,
+            user_message="Second question?",
+            config=_make_config(),
+        )
+
+        _, kwargs = mock_client.models.generate_content.call_args
+        contents = kwargs["contents"]
+        # 2 history turns + 1 current user turn
+        assert len(contents) == 3
+        assert contents[0].role == "user"
+        assert contents[1].role == "model"
+        assert contents[2].role == "user"
+
+    @patch("fortriage.llm.gemini_native.load_prompt", return_value="guardrail")
+    @patch("fortriage.llm.gemini_native.genai")
+    def test_chat_never_sets_response_schema(
+        self, mock_genai: MagicMock, mock_load_prompt: MagicMock
+    ) -> None:
+        """send_chat_message never passes response_mime_type or
+        response_json_schema — the chat path uses only the guardrail
+        system instruction, not a structural schema constraint."""
+        mock_response = MagicMock()
+        mock_response.text = "reply"
+        mock_client = MagicMock()
+        mock_client.models.generate_content.return_value = mock_response
+        mock_genai.Client.return_value = mock_client
+
+        adapter = GeminiNativeAdapter(_make_config())
+        adapter.send_chat_message(
+            context={},
+            history=[],
+            user_message="Hi",
+            config=_make_config(),
+        )
+
+        _, kwargs = mock_client.models.generate_content.call_args
+        generation_config = kwargs["config"]
+        assert generation_config.response_mime_type is None
+        assert generation_config.response_json_schema is None

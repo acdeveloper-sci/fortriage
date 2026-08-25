@@ -11,8 +11,6 @@ corrected for every downstream consumer.
 
 from __future__ import annotations
 
-import json
-from dataclasses import dataclass
 from typing import Any
 
 import pandas as pd
@@ -222,76 +220,6 @@ def build_insights_context(result: PipelineResult) -> dict:
         },
         "strategy_distribution": strategy_distribution,
     }
-
-
-# ── Structured LLM response parsing ──────────────────────────────────────────
-
-
-@dataclass(frozen=True)
-class InsightsSections:
-    """Parsed shape of the LLM's structured AI Insights response.
-
-    `overview` (2-3 short declarative sentences), `key_risks` (1+ bullet
-    findings), `recommended_actions` (1-3 prioritized, numbered items) —
-    exactly the three free-text sections rendered below the KPI row.
-    """
-
-    overview: list[str]
-    key_risks: list[str]
-    recommended_actions: list[str]
-
-
-class InsightsParseError(Exception):
-    """Raised when the model's JSON text does not match the expected schema
-    shape. Never a raw `json.JSONDecodeError`/`KeyError` — callers only ever
-    need to catch this one type for "the response was malformed"."""
-
-
-def parse_insights_response(json_text: str) -> InsightsSections:
-    """Parse and strictly validate the LLM's structured JSON response.
-
-    :param json_text: The raw JSON text returned by the LLM provider's
-        ``generate_insights()`` — guaranteed non-empty by that function,
-        but not guaranteed to be schema-valid.
-    :return: A well-formed `InsightsSections` with
-        `1 <= len(recommended_actions) <= 3`.
-    :raises InsightsParseError: if `json_text` is not valid JSON, is
-        missing any of the three expected keys, or any key's value does
-        not match the documented shape (non-empty list of non-empty
-        strings, with `recommended_actions` additionally bounded to 1-3
-        items). Never lets a raw `json.JSONDecodeError`/`KeyError`/
-        `ValueError`/`TypeError` escape.
-    """
-    try:
-        data = json.loads(json_text)
-        overview, key_risks, recommended_actions = (
-            data["overview"],
-            data["key_risks"],
-            data["recommended_actions"],
-        )
-        if not (
-            isinstance(overview, list)
-            and overview
-            and all(isinstance(s, str) and s for s in overview)
-        ):
-            raise ValueError("overview must be a non-empty list of non-empty strings")
-        if not (
-            isinstance(key_risks, list)
-            and key_risks
-            and all(isinstance(s, str) and s for s in key_risks)
-        ):
-            raise ValueError("key_risks must be a non-empty list of non-empty strings")
-        if not (
-            isinstance(recommended_actions, list)
-            and 1 <= len(recommended_actions) <= 3
-            and all(isinstance(s, str) and s for s in recommended_actions)
-        ):
-            raise ValueError("recommended_actions must contain 1-3 non-empty strings")
-    except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
-        raise InsightsParseError(f"Malformed insights response: {exc}") from exc
-    return InsightsSections(
-        overview=overview, key_risks=key_risks, recommended_actions=recommended_actions
-    )
 
 
 def build_chat_context(
