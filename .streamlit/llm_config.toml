@@ -1,21 +1,48 @@
 # LLM provider configuration for ForTriage AI Insights.
 #
-# This file selects which adapter (mechanism) is used to reach the LLM
-# provider, and sets non-secret parameters. The API key is read from
-# .streamlit/secrets.toml at runtime (never stored here).
+# Named profiles allow switching provider/model by changing `active_profile`.
+# Each profile specifies its adapter (mechanism), model, timeout, and the
+# name of the secret key in .streamlit/secrets.toml that holds the API key.
 #
 # Supported adapters:
 #   "gemini_native"    — Google AI Studio via google.genai SDK
 #   "chat_completions" — Any OpenAI-compatible /chat/completions endpoint
 #   "responses_api"    — Any /responses endpoint (Groq, OpenAI)
 #
-# To switch provider/mechanism, change adapter and [llm.extra] below.
+# Optional profile fields:
+#   structured_output_supported = false  — skip response_format/json_schema
+#   extra.reasoning_format = "hidden"    — suppress <think> tags (Groq models)
 
 [llm]
+active_profile = "gemini"
+# active_profile = "groq_chat"
+# active_profile = "groq_responses"
+
+[llm.profiles.gemini]
 adapter = "gemini_native"
 model = "gemini-3.5-flash-lite"
 timeout_seconds = 30.0
+provider_label = "Google AI Studio"
+api_key_secret_name = "GEMINI_API_KEY"
 
-[llm.extra]
-# Uncomment and set base_url when using chat_completions or responses_api:
-# base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+[llm.profiles.groq_responses]
+adapter = "responses_api"
+model = "openai/gpt-oss-120b"
+timeout_seconds = 30.0
+provider_label = "Groq"
+api_key_secret_name = "GROQ_API_KEY"
+
+[llm.profiles.groq_responses.extra]
+base_url = "https://api.groq.com/openai/v1"
+
+[llm.profiles.groq_chat]
+adapter = "chat_completions"
+model = "qwen/qwen3.6-27b"
+timeout_seconds = 30.0
+provider_label = "Groq (Chat)"
+api_key_secret_name = "GROQ_API_KEY"
+structured_output_supported = false
+
+[llm.profiles.groq_chat.extra]
+base_url = "https://api.groq.com/openai/v1"
+reasoning_format = "hidden"

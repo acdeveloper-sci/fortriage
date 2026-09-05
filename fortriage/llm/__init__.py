@@ -5,7 +5,7 @@ Re-exports the public API consumed by ``views/ai_insights.py`` and
 depend only on the Protocol and types.
 """
 
-from fortriage.llm.factory import get_provider, load_llm_config
+from fortriage.llm.factory import build_llm_config, get_provider, load_llm_profile
 from fortriage.llm.protocol import LLMConfig, LLMConfigError, LLMError, LLMProvider
 from fortriage.llm.schema import InsightsResponse
 
@@ -15,6 +15,7 @@ __all__ = [
     "LLMConfigError",
     "LLMError",
     "LLMProvider",
+    "build_llm_config",
     "get_provider",
-    "load_llm_config",
+    "load_llm_profile",
 ]

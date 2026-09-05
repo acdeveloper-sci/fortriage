@@ -1,12 +1,13 @@
 """Factory for constructing LLM provider adapters from configuration.
 
-Reads ``.streamlit/llm_config.toml`` for adapter selection and non-secret
-parameters, combines with ``api_key`` from ``st.secrets``, and returns a
-fully constructed ``LLMProvider`` instance.
+Reads ``.streamlit/llm_config.toml`` for named profiles (adapter, model,
+timeout, extra, provider_label, api_key_secret_name), selects the active
+profile, and returns a fully constructed ``LLMProvider`` instance.
 """
 
 from __future__ import annotations
 
+import importlib
 from pathlib import Path
 from typing import Any
 
@@ -36,8 +37,6 @@ def _import_adapter_class(dotted_path: str) -> type:
     """
     module_path, class_name = dotted_path.rsplit(".", 1)
     try:
-        import importlib
-
         module = importlib.import_module(module_path)
         return getattr(module, class_name)
     except (ImportError, AttributeError) as exc:
@@ -54,8 +53,7 @@ def get_provider(config: LLMConfig, adapter_name: str) -> LLMProvider:
     :param adapter_name: One of the keys in ``_ADAPTERS``.
     :return: A fully constructed ``LLMProvider`` instance.
     :raises LLMConfigError: if *adapter_name* is unknown, or if the
-        adapter's ``__init__`` rejects the config (e.g. missing
-        ``extra["base_url"]``).
+        adapter's ``__init__`` rejects the config.
     """
     dotted_path = _ADAPTERS.get(adapter_name)
     if dotted_path is None:
@@ -66,18 +64,18 @@ def get_provider(config: LLMConfig, adapter_name: str) -> LLMProvider:
     return adapter_class(config)
 
 
-def load_llm_config(
-    api_key: str, config_path: Path | None = None
-) -> tuple[LLMConfig, str]:
-    """Load LLM configuration from TOML and combine with the API key.
+def load_llm_profile(config_path: Path | None = None) -> dict[str, Any]:
+    """Load the active LLM profile from TOML config.
 
-    :param api_key: The secret API key (from ``st.secrets`` or env var).
+    Reads ``active_profile``, resolves the corresponding profile dict,
+    and validates that all required keys are present.
+
     :param config_path: Override path to ``llm_config.toml`` (for testing).
-        Defaults to the committed file at ``.streamlit/llm_config.toml``.
-    :return: A tuple of ``(LLMConfig, adapter_name)`` ready to pass to
-        ``get_provider()``.
-    :raises LLMConfigError: if the config file is missing, malformed, or
-        lacks required keys.
+    :return: The profile dict with keys: ``adapter``, ``model``,
+        ``timeout_seconds``, ``provider_label``, ``api_key_secret_name``,
+        and optionally ``extra`` (dict of adapter-specific params).
+    :raises LLMConfigError: if the file is missing, malformed, or the
+        profile is incomplete.
     """
     path = config_path or _LLM_CONFIG_PATH
 
@@ -94,22 +92,56 @@ def load_llm_config(
 
     llm_section: dict[str, Any] = data.get("llm", {})
 
-    adapter_name = llm_section.get("adapter")
-    if not adapter_name:
-        raise LLMConfigError("'adapter' key missing in [llm] section of config.")
+    active_profile_name = llm_section.get("active_profile")
+    if not active_profile_name:
+        raise LLMConfigError("'active_profile' key missing in [llm] section of config.")
 
-    model = llm_section.get("model")
-    if not model:
-        raise LLMConfigError("'model' key missing in [llm] section of config.")
+    profiles = llm_section.get("profiles", {})
+    profile = profiles.get(active_profile_name)
+    if profile is None:
+        raise LLMConfigError(
+            f"Profile '{active_profile_name}' not found in [llm.profiles]. "
+            f"Available: {sorted(profiles.keys())}"
+        )
 
-    timeout_seconds = llm_section.get("timeout_seconds", 30.0)
-    extra = llm_section.get("extra", {})
+    # Validate required keys
+    for required_key in ("adapter", "model", "api_key_secret_name"):
+        if not profile.get(required_key):
+            raise LLMConfigError(
+                f"Profile '{active_profile_name}' is missing required key "
+                f"'{required_key}'."
+            )
 
+    # Normalize: ensure extra is a dict, provider_label has a default
+    profile.setdefault("extra", {})
+    profile.setdefault("timeout_seconds", 30.0)
+    profile.setdefault("provider_label", active_profile_name)
+
+    return profile
+
+
+def build_llm_config(
+    profile: dict[str, Any], api_key: str
+) -> tuple[LLMConfig, str, str]:
+    """Combine a loaded profile with an API key into a ready-to-use config.
+
+    :param profile: The dict returned by :func:`load_llm_profile`.
+    :param api_key: The secret API key (resolved from ``st.secrets`` by
+        the caller using ``profile["api_key_secret_name"]``).
+    :return: A tuple of ``(LLMConfig, adapter_name, provider_label)``.
+    :raises LLMConfigError: if ``LLMConfig`` construction fails (e.g.
+        empty api_key).
+    """
     config = LLMConfig(
         api_key=api_key,
-        model=model,
-        timeout_seconds=float(timeout_seconds),
-        extra=extra,
+        model=profile["model"],
+        timeout_seconds=float(profile["timeout_seconds"]),
+        extra={
+            **profile.get("extra", {}),
+            "structured_output_supported": profile.get(
+                "structured_output_supported", True
+            ),
+        },
     )
 
-    return config, adapter_name
+    return config, profile["adapter"], profile["provider_label"]

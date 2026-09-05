@@ -51,6 +51,8 @@ def _defaults() -> dict[str, Any]:
         "ai_insights_result": None,
         "ai_insights_kpis": None,
         "ai_insights_error": None,
+        "llm_provider_label": None,
+        "llm_model_name": None,
         "chat_context": None,
         "chat_history": [],
     }
