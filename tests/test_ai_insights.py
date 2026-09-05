@@ -29,11 +29,16 @@ def _fake_session_state(**overrides) -> SimpleNamespace:
         "ai_insights_result": None,
         "ai_insights_kpis": None,
         "ai_insights_error": None,
+        "llm_provider_label": None,
+        "llm_model_name": None,
         "chat_context": None,
         "chat_history": [],
     }
     base.update(overrides)
-    return SimpleNamespace(**base)
+    ns = SimpleNamespace(**base)
+    # Add dict-like .get() for st.session_state.get() calls in render()
+    ns.get = lambda key, default=None: getattr(ns, key, default)
+    return ns
 
 
 _VALID_JSON = '{"overview": ["a"], "key_risks": ["b"], "recommended_actions": ["c"]}'
@@ -61,8 +66,19 @@ def test_run_insights_generation_success_sets_result_not_error() -> None:
             return_value=_FAKE_CONTEXT,
         ),
         patch(
-            "fortriage.views.ai_insights.load_llm_config",
-            return_value=(MagicMock(), "gemini_native"),
+            "fortriage.views.ai_insights.load_llm_profile",
+            return_value={
+                "adapter": "gemini_native",
+                "model": "test-model",
+                "timeout_seconds": 10.0,
+                "provider_label": "Test Provider",
+                "api_key_secret_name": "KEY",
+                "extra": {},
+            },
+        ),
+        patch(
+            "fortriage.views.ai_insights.build_llm_config",
+            return_value=(MagicMock(), "gemini_native", "Test Provider"),
         ),
         patch(
             "fortriage.views.ai_insights.get_provider",
@@ -81,6 +97,8 @@ def test_run_insights_generation_success_sets_result_not_error() -> None:
     assert fake_state.ai_insights_result is not None
     assert isinstance(fake_state.ai_insights_result, InsightsResponse)
     assert fake_state.ai_insights_error is None
+    assert fake_state.llm_provider_label == "Test Provider"
+    assert fake_state.llm_model_name is not None
 
 
 def test_run_insights_generation_llm_error_sets_error_not_result() -> None:
@@ -101,8 +119,19 @@ def test_run_insights_generation_llm_error_sets_error_not_result() -> None:
             return_value=_FAKE_CONTEXT,
         ),
         patch(
-            "fortriage.views.ai_insights.load_llm_config",
-            return_value=(MagicMock(), "gemini_native"),
+            "fortriage.views.ai_insights.load_llm_profile",
+            return_value={
+                "adapter": "gemini_native",
+                "model": "test",
+                "timeout_seconds": 10.0,
+                "provider_label": "Test",
+                "api_key_secret_name": "KEY",
+                "extra": {},
+            },
+        ),
+        patch(
+            "fortriage.views.ai_insights.build_llm_config",
+            return_value=(MagicMock(), "gemini_native", "Test"),
         ),
         patch(
             "fortriage.views.ai_insights.get_provider",
@@ -138,8 +167,19 @@ def test_run_insights_generation_parse_error_sets_error_not_result() -> None:
             return_value=_FAKE_CONTEXT,
         ),
         patch(
-            "fortriage.views.ai_insights.load_llm_config",
-            return_value=(MagicMock(), "gemini_native"),
+            "fortriage.views.ai_insights.load_llm_profile",
+            return_value={
+                "adapter": "gemini_native",
+                "model": "test",
+                "timeout_seconds": 10.0,
+                "provider_label": "Test",
+                "api_key_secret_name": "KEY",
+                "extra": {},
+            },
+        ),
+        patch(
+            "fortriage.views.ai_insights.build_llm_config",
+            return_value=(MagicMock(), "gemini_native", "Test"),
         ),
         patch(
             "fortriage.views.ai_insights.get_provider",
