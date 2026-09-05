@@ -46,11 +46,13 @@ def _mock_success_response_output_text(text: str) -> MagicMock:
 
 
 def _mock_success_response_output_array(texts: list[str]) -> MagicMock:
-    """Mock response using output array with content items."""
+    """Mock response using output array with message-type content items."""
     mock_resp = MagicMock()
     mock_resp.raise_for_status = MagicMock()
     mock_resp.json.return_value = {
-        "output": [{"content": [{"type": "text", "text": t}]} for t in texts]
+        "output": [
+            {"type": "message", "content": [{"type": "text", "text": t}]} for t in texts
+        ]
     }
     return mock_resp
 
@@ -248,15 +250,24 @@ class TestExtractTextFromResponse:
     def test_output_text_string(self) -> None:
         assert _extract_text_from_response({"output_text": "hello"}) == "hello"
 
-    def test_output_array_single_message(self) -> None:
-        data = {"output": [{"content": [{"text": "world"}]}]}
+    def test_output_array_message_type_only(self) -> None:
+        data = {"output": [{"type": "message", "content": [{"text": "world"}]}]}
         assert _extract_text_from_response(data) == "world"
+
+    def test_output_array_skips_reasoning_type(self) -> None:
+        data = {
+            "output": [
+                {"type": "reasoning", "content": [{"text": "thinking..."}]},
+                {"type": "message", "content": [{"text": "final answer"}]},
+            ]
+        }
+        assert _extract_text_from_response(data) == "final answer"
 
     def test_output_array_multiple_messages(self) -> None:
         data = {
             "output": [
-                {"content": [{"text": "A"}]},
-                {"content": [{"text": "B"}]},
+                {"type": "message", "content": [{"text": "A"}]},
+                {"type": "message", "content": [{"text": "B"}]},
             ]
         }
         assert _extract_text_from_response(data) == "A\n\nB"
@@ -272,13 +283,30 @@ class TestExtractTextFromResponse:
     def test_empty_output_returns_empty_string(self) -> None:
         assert _extract_text_from_response({"output": []}) == ""
 
-    def test_missing_content_key_skips_message(self) -> None:
-        data = {"output": [{"no_content": True}, {"content": [{"text": "ok"}]}]}
+    def test_missing_content_key_skips_item(self) -> None:
+        data = {
+            "output": [
+                {"type": "message", "no_content": True},
+                {"type": "message", "content": [{"text": "ok"}]},
+            ]
+        }
         assert _extract_text_from_response(data) == "ok"
 
     def test_non_dict_content_items_skipped(self) -> None:
-        data = {"output": [{"content": ["not a dict", {"text": "valid"}]}]}
+        data = {
+            "output": [
+                {"type": "message", "content": ["not a dict", {"text": "valid"}]}
+            ]
+        }
         assert _extract_text_from_response(data) == "valid"
+
+    def test_output_text_preferred_over_output_array(self) -> None:
+        """When output_text is present and non-empty, it's used directly."""
+        data = {
+            "output_text": "fast path",
+            "output": [{"type": "message", "content": [{"text": "slow path"}]}],
+        }
+        assert _extract_text_from_response(data) == "fast path"
 
 
 # ── Integration contract test (requires GROQ_API_KEY) ────────────────────────

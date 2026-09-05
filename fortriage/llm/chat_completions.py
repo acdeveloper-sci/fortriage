@@ -5,8 +5,10 @@ any endpoint exposing the ``/chat/completions`` protocol (OpenAI, Gemini
 via compatibility layer, Groq, Azure OpenAI, etc.).
 
 Structured output is enforced via ``response_format`` with a
-``json_schema`` envelope — the standard mechanism across OpenAI-compatible
-providers. Chat uses free-text output with a system instruction.
+``json_schema`` envelope when ``structured_output_supported`` is ``True``
+(default). When ``False``, the adapter falls back to prompt-level JSON
+instructions + post-validation at the consumer layer. Chat always uses
+free-text output with a system instruction.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import json
 
 import requests
 
+from fortriage.llm._fallback_prompt import FALLBACK_JSON_INSTRUCTION
 from fortriage.llm.protocol import LLMConfig, LLMConfigError, LLMError
 from fortriage.llm.schema import InsightsResponse
 from fortriage.prompts import load_prompt
@@ -83,7 +86,8 @@ class ChatCompletionsPlug:
 
         :param config: Provider config. ``extra["base_url"]`` must be
             present (api_key already validated by
-            ``LLMConfig.__post_init__``).
+            ``LLMConfig.__post_init__``). ``extra["structured_output_supported"]``
+            controls whether ``response_format`` is sent (default: ``True``).
         :raises LLMConfigError: if ``base_url`` is missing from ``extra``.
         """
         base_url = config.extra.get("base_url")
@@ -92,6 +96,11 @@ class ChatCompletionsPlug:
                 "ChatCompletionsPlug requires 'base_url' in config.extra."
             )
         self._base_url = base_url.strip().rstrip("/")
+        self._structured_output = config.extra.get("structured_output_supported", True)
+        # Optional: sent to providers that support reasoning control
+        # (e.g. Groq with reasoning models). Never hardcoded, never
+        # required — omitted from the payload if not in the profile.
+        self._reasoning_format = config.extra.get("reasoning_format")
 
     def generate_insights(self, context: dict, config: LLMConfig) -> str:
         """Generate structured AI Insights JSON via Chat Completions API.
@@ -110,14 +119,29 @@ class ChatCompletionsPlug:
             ]
         )
 
-        payload = {
-            "model": config.model,
-            "messages": [
-                {"role": "system", "content": system_instruction},
-                {"role": "user", "content": json.dumps(context)},
-            ],
-            "response_format": _prune_schema_for_chat_completions(),
-        }
+        if self._structured_output:
+            payload = {
+                "model": config.model,
+                "messages": [
+                    {"role": "system", "content": system_instruction},
+                    {"role": "user", "content": json.dumps(context)},
+                ],
+                "response_format": _prune_schema_for_chat_completions(),
+            }
+        else:
+            payload = {
+                "model": config.model,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": f"{system_instruction}\n\n{FALLBACK_JSON_INSTRUCTION}",
+                    },
+                    {"role": "user", "content": json.dumps(context)},
+                ],
+            }
+
+        if self._reasoning_format:
+            payload["reasoning_format"] = self._reasoning_format
 
         text = self._post(payload, config)
         if not text:
@@ -155,6 +179,8 @@ class ChatCompletionsPlug:
         )
 
         payload = {"model": config.model, "messages": messages}
+        if self._reasoning_format:
+            payload["reasoning_format"] = self._reasoning_format
         return self._post(payload, config)
 
     def _post(self, payload: dict, config: LLMConfig) -> str:

@@ -4,20 +4,13 @@ This adapter implements ``LLMProvider`` using direct HTTP POST requests to
 any endpoint exposing the Responses API protocol (OpenAI, Groq at
 ``https://api.groq.com/openai/v1/responses``, and future providers).
 
-Structured output: as of this implementation, Groq's ``/responses``
-endpoint has NOT been verified to support schema enforcement via
-``response_format`` or equivalent. The adapter uses the **fallback path**:
-prompt-level instructions request JSON output, and the raw response is
-post-validated via ``InsightsResponse.model_validate_json()`` at the
-consumer layer. This means ``generate_insights`` does NOT guarantee
-structurally valid JSON at the protocol level — the guarantee comes from
-Pydantic validation after the call.
-
-NOTE — Schema enforcement verification record (FR-6.6):
-    Groq ``/responses`` was tested for free-text generation only (verified
-    in external harness ``main_production.py``). Schema-forced output was
-    NOT tested against this endpoint. If Groq adds schema support in the
-    future, this adapter should be updated to use it and this note revised.
+Structured output status (FR-6.6 verification record):
+    - Fallback path (prompt + post-validation) CONFIRMED WORKING in
+      production against Groq ``openai/gpt-oss-120b`` (25 Aug 2026).
+    - Schema enforcement at protocol level on Groq's ``/responses``
+      endpoint remains UNVERIFIED — no test has confirmed whether Groq
+      accepts a schema parameter on this endpoint. The adapter does not
+      attempt it; it always uses the fallback path.
 """
 
 from __future__ import annotations
@@ -26,6 +19,7 @@ import json
 
 import requests
 
+from fortriage.llm._fallback_prompt import FALLBACK_JSON_INSTRUCTION
 from fortriage.llm.protocol import LLMConfig, LLMConfigError, LLMError
 from fortriage.prompts import load_prompt
 
@@ -78,20 +72,10 @@ class ResponsesAPIPlug:
 
         # Fallback path: instruct via prompt to produce JSON (no schema
         # enforcement at protocol level for this endpoint).
-        json_instruction = (
-            "You MUST respond with ONLY a valid JSON object containing exactly "
-            "three keys:\n"
-            '- "overview": array of at least 1 non-empty string\n'
-            '- "key_risks": array of at least 1 non-empty string\n'
-            '- "recommended_actions": array of 1 to 3 non-empty strings\n'
-            "No array may be empty. No markdown, no explanation, no wrapping "
-            "— raw JSON only."
-        )
-
         payload = {
             "model": config.model,
             "input": json.dumps(context),
-            "instructions": f"{system_instruction}\n\n{json_instruction}",
+            "instructions": f"{system_instruction}\n\n{FALLBACK_JSON_INSTRUCTION}",
         }
 
         text = self._post(payload, config)
@@ -171,12 +155,14 @@ class ResponsesAPIPlug:
 def _extract_text_from_response(data: object) -> str:
     """Extract text from a Responses API response payload.
 
-    The Responses API returns either ``output_text`` (string shortcut) or
-    ``output`` (array of message objects with ``content`` arrays). This
-    function handles both shapes, hardened against unexpected structures.
+    The Responses API returns either ``output_text`` (string shortcut that
+    contains only the final message text) or ``output`` (array of items
+    with different ``type`` values: ``"reasoning"`` for chain-of-thought
+    and ``"message"`` for the actual response). Only ``"message"`` items
+    are extracted here.
 
     :param data: The parsed JSON response body.
-    :return: Concatenated text content from the response.
+    :return: Text content from message-type output items only.
     :raises LLMError: if the response shape is unexpected or contains no
         text content.
     """
@@ -184,27 +170,32 @@ def _extract_text_from_response(data: object) -> str:
         if not isinstance(data, dict):
             raise LLMError("Unexpected response structure: not a dict.")
 
-        # Fast path: output_text is a string shortcut in newer responses
+        # Fast path: output_text is a string shortcut that contains only
+        # the final message text (no reasoning), when available.
         output_text = data.get("output_text")
-        if isinstance(output_text, str):
+        if isinstance(output_text, str) and output_text.strip():
             return output_text
 
-        # Full path: output is a list of message objects
+        # Full path: output is a list of typed items
         output = data.get("output")
         if not isinstance(output, list):
             return ""
 
         text_parts: list[str] = []
-        for message in output:
-            if not isinstance(message, dict):
+        for item in output:
+            if not isinstance(item, dict):
                 continue
-            content = message.get("content")
+            # Only extract from "message" type items, skip "reasoning"
+            item_type = item.get("type", "")
+            if item_type != "message":
+                continue
+            content = item.get("content")
             if not isinstance(content, list):
                 continue
-            for item in content:
-                if not isinstance(item, dict):
+            for content_item in content:
+                if not isinstance(content_item, dict):
                     continue
-                text = item.get("text")
+                text = content_item.get("text")
                 if isinstance(text, str):
                     text_parts.append(text)
 
